@@ -124,7 +124,7 @@ npm run dev
 
 Sipariş akışını local'de test etmek için `.env.local` oluşturun:
 ```env
-DATABASE_URL=postgresql://opsolid:bda8b35a942e1fceb7b677829deccdb281b3ecef061c1167@srv1150632.hstgr.cloud:5432/opsolid?schema=public
+DATABASE_URL=postgresql://opsolid:<DB_PASSWORD>@srv1150632.hstgr.cloud:5432/opsolid?schema=public
 STRIPE_SECRET_KEY=sk_test_...  (~/.stripe-token satır 1)
 STRIPE_WEBHOOK_SECRET=whsec_... (~/.opsolid-deploy-secrets içinde)
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_... (~/.stripe-token satır 2)
@@ -136,7 +136,7 @@ ADMIN_TOKEN=... (~/.opsolid-deploy-secrets içinde)
 > ```
 > ssh -L 5432:localhost:5432 -i ~/.ssh/id_ed25519_opsolid root@srv1150632.hstgr.cloud
 > ```
-> sonra `DATABASE_URL=postgresql://opsolid:...@localhost:5432/opsolid` — ama test değil, canlıya dokunuyorsunuz.
+> sonra `DATABASE_URL=postgresql://opsolid:<DB_PASSWORD>@localhost:5432/opsolid` — ama test değil, canlıya dokunuyorsunuz.
 
 ---
 
