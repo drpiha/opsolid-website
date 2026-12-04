@@ -37,7 +37,7 @@ git branch -D bundle-one-time
 git push origin --delete bundle-one-time
 
 # 2.5 Bağlantıyı doğrula
-ssh -i ~/.ssh/id_ed25519_opsolid root@srv1150632.hstgr.cloud 'echo SSH_OK; docker ps --filter name=opsolid'
+ssh -i ~/.ssh/id_ed25519_opsolid root@srv2225520.hstgr.cloud 'echo SSH_OK; docker ps --filter name=opsolid'
 # Beklenen: SSH_OK + "opsolid-app (Up ...)" + "opsolid-db (Up ...)"
 ```
 
@@ -84,7 +84,7 @@ git pull
 ## 5. Canlı sistem özeti
 
 - **Site**: https://opsolid.de (DE/EN/TR üç lokal, otomatik locale detect)
-- **VPS**: `root@srv1150632.hstgr.cloud` (= `72.62.0.111`), Docker + Traefik
+- **VPS**: `root@srv2225520.hstgr.cloud` (= `179.67.216.195`), Docker + Traefik
 - **Container'lar**: `opsolid-app` (Next.js 14 standalone) + `opsolid-db` (Postgres 16)
 - **Stripe**: **TEST** modu. 5 ürün × 3 fiyat (monthly €5-7, yearly €39-59, one-time €79-129)
 - **Admin (opsolid kendi)**: `https://opsolid.de/admin/orders?token=<ADMIN_TOKEN>` (token `~/.opsolid-deploy-secrets` içinde)
@@ -124,7 +124,7 @@ npm run dev
 
 Sipariş akışını local'de test etmek için `.env.local` oluşturun:
 ```env
-DATABASE_URL=postgresql://opsolid:<DB_PASSWORD>@srv1150632.hstgr.cloud:5432/opsolid?schema=public
+DATABASE_URL=postgresql://opsolid:<DB_PASSWORD>@srv2225520.hstgr.cloud:5432/opsolid?schema=public
 STRIPE_SECRET_KEY=sk_test_...  (~/.stripe-token satır 1)
 STRIPE_WEBHOOK_SECRET=whsec_... (~/.opsolid-deploy-secrets içinde)
 NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_... (~/.stripe-token satır 2)
@@ -134,7 +134,7 @@ ADMIN_TOKEN=... (~/.opsolid-deploy-secrets içinde)
 
 > **Uyarı**: Yukarıdaki DATABASE_URL **canlı DB**'ye bağlanır (SSH tunnel yok). Local test için yeni bir DB kurmanız iyi olur. Prod DB'ye yanlış migration atmayın. Güvenli alternatif:
 > ```
-> ssh -L 5432:localhost:5432 -i ~/.ssh/id_ed25519_opsolid root@srv1150632.hstgr.cloud
+> ssh -L 5432:localhost:5432 -i ~/.ssh/id_ed25519_opsolid root@srv2225520.hstgr.cloud
 > ```
 > sonra `DATABASE_URL=postgresql://opsolid:<DB_PASSWORD>@localhost:5432/opsolid` — ama test değil, canlıya dokunuyorsunuz.
 
@@ -193,7 +193,7 @@ Eski makinenin `.claude` klasöründen kopyalayabilir veya `/remember` komutuyla
 - [ ] `git clone` + `main` çalıştı
 - [ ] `.transfer/install.sh` çalıştı, 4 dosya `$HOME`'a yerleşti
 - [ ] **`bundle-one-time` branch hem local hem remote silindi**
-- [ ] `ssh root@srv1150632.hstgr.cloud` çalışıyor
+- [ ] `ssh root@srv2225520.hstgr.cloud` çalışıyor
 - [ ] `https://opsolid.de` tarayıcıdan açılıyor, test siparişi görünüyor
 - [ ] `git checkout feat/complete-dbc` + `git pull` yapıldı
 - [ ] `docs/STATUS.md` okundu, güncel durum netlendi
