@@ -333,7 +333,7 @@ idempotent patch: **`prisma/patch_001_design_review.sql`**.
 
 Canlı DB'ye uygulama:
 ```bash
-ssh -i /c/Users/User/.ssh/id_ed25519_opsolid root@srv1150632.hstgr.cloud \
+ssh -i /c/Users/User/.ssh/id_ed25519_opsolid root@srv2225520.hstgr.cloud \
   "docker exec -i opsolid-db psql -U opsolid -d opsolid" \
   < prisma/patch_001_design_review.sql
 ```

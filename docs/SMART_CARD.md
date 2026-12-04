@@ -120,17 +120,17 @@ git pull --ff-only
 # 1. Ship the code (retired: scripts/deploy.sh, see above)
 
 # 2. Apply the Phase 3 schema migration (card_links, scan_events)
-ssh root@srv1150632.hstgr.cloud \
+ssh root@srv2225520.hstgr.cloud \
   'docker exec -i opsolid-db psql -U opsolid opsolid' \
   < prisma/patch_003_card_links.sql
 
 # 3. Apply the Phase 4 schema migration (card_connections)
-ssh root@srv1150632.hstgr.cloud \
+ssh root@srv2225520.hstgr.cloud \
   'docker exec -i opsolid-db psql -U opsolid opsolid' \
   < prisma/patch_004_card_connections.sql
 
 # 4. Seed the founder card + sync templates (idempotent)
-ssh root@srv1150632.hstgr.cloud \
+ssh root@srv2225520.hstgr.cloud \
   'docker exec opsolid-app npx prisma db seed'
 ```
 

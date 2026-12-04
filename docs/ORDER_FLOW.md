@@ -80,7 +80,7 @@ The VPS already runs Postgres for Kutasia. Reuse the same instance with a
 fresh database + user so the two projects are isolated.
 
 ```bash
-ssh root@72.62.0.111
+ssh root@179.67.216.195
 sudo -u postgres psql
 -- inside psql:
 CREATE USER opsolid_web WITH PASSWORD 'choose-a-strong-one';

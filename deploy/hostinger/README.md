@@ -169,9 +169,9 @@ Landed after the 2108def go-live in one reviewed ops change:
 
 ## DNS checklist
 
-- `opsolid.de` A record → `72.62.0.111`
-- `www.opsolid.de` A record → `72.62.0.111`
-- IPv6 (`AAAA`) optional: `2a02:4780:c:9789::1`
+- `opsolid.de` A record → `179.67.216.195`
+- `www.opsolid.de` A record → `179.67.216.195`
+- IPv6 (`AAAA`) optional: `2a02:4780:7e:e83::1`
 
 ## Stripe webhook
 

@@ -141,7 +141,7 @@ The "Verso by OpSolid" mobile app is **feature-complete through M6 + all polish 
 3. **Install** the latest `android-build-N` with `adb install -r`.
 4. **Apply migrations + seed events** on the VPS:
    ```bash
-   ssh root@srv1150632.hstgr.cloud "docker exec opsolid-app npx prisma migrate deploy && docker exec opsolid-app npx tsx scripts/seed-events.ts"
+   ssh root@srv2225520.hstgr.cloud "docker exec opsolid-app npx prisma migrate deploy && docker exec opsolid-app npx tsx scripts/seed-events.ts"
    ```
 5. **Set the new env vars** on `/opt/opsolid-website/.env`:
    - `GOOGLE_CLOUD_VISION_API_KEY` (M1 OCR — Cloud Vision EU)
@@ -202,8 +202,8 @@ gh release download android-build-22 --pattern "*.apk" --dir $env:TEMP --clobber
 The mobile app expects `Event`, `EventAttendee`, and `Message` tables that don't exist on prod yet. Two new migrations are committed but **not applied**. Run from anywhere with SSH access:
 
 ```bash
-ssh root@srv1150632.hstgr.cloud "docker exec opsolid-app npx prisma migrate deploy"
-ssh root@srv1150632.hstgr.cloud "docker exec opsolid-app npx tsx scripts/seed-events.ts"
+ssh root@srv2225520.hstgr.cloud "docker exec opsolid-app npx prisma migrate deploy"
+ssh root@srv2225520.hstgr.cloud "docker exec opsolid-app npx tsx scripts/seed-events.ts"
 ```
 
 Both are additive + idempotent. Migration creates 3 tables (`events`, `event_attendees`, `messages`). Seed populates 4 fictional fairs (DMEXCO / Bits & Pretzels / Webrazzi Zirvesi / IHM München) and assigns the existing demo cards as attendees.
@@ -211,7 +211,7 @@ Both are additive + idempotent. Migration creates 3 tables (`events`, `event_att
 If `seed-events.ts` is not in `/app/scripts/` inside the container, copy it first (the seed-public-cards pattern from earlier in this PROGRESS file applies):
 
 ```bash
-ssh root@srv1150632.hstgr.cloud "docker exec -u 0 opsolid-app mkdir -p /app/scripts && docker cp /opt/opsolid-website/scripts/seed-events.ts opsolid-app:/app/scripts/seed-events.ts && docker exec opsolid-app npx tsx scripts/seed-events.ts"
+ssh root@srv2225520.hstgr.cloud "docker exec -u 0 opsolid-app mkdir -p /app/scripts && docker cp /opt/opsolid-website/scripts/seed-events.ts opsolid-app:/app/scripts/seed-events.ts && docker exec opsolid-app npx tsx scripts/seed-events.ts"
 ```
 
 ### Step 4 — Smoke-test on phone
@@ -258,7 +258,7 @@ adb install -r "$env:TEMP\opsolid-android-0.1.0-b23.apk"
 
 Server-side prerequisites (run all in a single SSH burst):
 ```bash
-ssh root@srv1150632.hstgr.cloud
+ssh root@srv2225520.hstgr.cloud
 docker exec opsolid-app npx prisma migrate deploy
 docker exec opsolid-app npx tsx scripts/seed-events.ts
 # then add to /opt/opsolid-website/.env:
@@ -287,12 +287,12 @@ All six milestones shipped in a single sprint cadence, head of `main`:
 **Final deploy steps** (run once after this commit lands on the VPS):
 
 ```bash
-ssh root@srv1150632.hstgr.cloud "docker exec opsolid-app npx prisma migrate deploy"
-ssh root@srv1150632.hstgr.cloud "docker exec opsolid-app npx tsx scripts/seed-events.ts"
+ssh root@srv2225520.hstgr.cloud "docker exec opsolid-app npx prisma migrate deploy"
+ssh root@srv2225520.hstgr.cloud "docker exec opsolid-app npx tsx scripts/seed-events.ts"
 # Set on VPS .env if not already: GOOGLE_CLOUD_VISION_API_KEY,
 # ANTHROPIC_API_KEY, EXPO_ACCESS_TOKEN, STRIPE_PRICE_PRO_MONTHLY,
 # STRIPE_PRICE_PRO_YEARLY, STRIPE_WEBHOOK_SECRET
-ssh root@srv1150632.hstgr.cloud "cd /opt/opsolid-website && docker compose up -d --force-recreate opsolid"
+ssh root@srv2225520.hstgr.cloud "cd /opt/opsolid-website && docker compose up -d --force-recreate opsolid"
 gh workflow run mobile-build.yml --ref main
 # Install the resulting APK with: adb install -r ./opsolid-android-0.1.0-bN.apk
 ```
