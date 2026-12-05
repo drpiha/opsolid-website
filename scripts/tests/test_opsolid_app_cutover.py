@@ -581,6 +581,7 @@ class ExistingRuntimeContracts(unittest.TestCase):
             "db-compose-oneoff": (db(lambda value: value["Config"]["Labels"].update({"com.docker.compose.oneoff": "True"})), "predecessor_database_drift"),
             "db-compose-config-hash": (db(lambda value: value["Config"]["Labels"].update({"com.docker.compose.config-hash": "other"})), "predecessor_database_drift"),
             "db-compose-number": (db(lambda value: value["Config"]["Labels"].update({"com.docker.compose.container-number": "2"})), "predecessor_database_drift"),
+            "db-compose-depends-on": (db(lambda value: value["Config"]["Labels"].update({"com.docker.compose.depends_on": "opsolid:service_started:false"})), "predecessor_database_drift"),
             "db-source-original": (db(lambda value: value["Config"]["Labels"].update({"com.docker.compose.project.config_files": str(cutover.COMPOSE)})), "host_move_database_source_mismatch"),
             "db-source-dir": (db(lambda value: value["Config"]["Labels"].update({"com.docker.compose.project.working_dir": str(cutover.PROJECT)})), "host_move_database_source_mismatch"),
             "app-environment": (app_change(lambda value: value["Config"]["Env"].append("UNREVIEWED=yes")), "app_environment_drift"),
