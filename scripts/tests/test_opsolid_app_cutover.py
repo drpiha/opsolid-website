@@ -1,4 +1,5 @@
 """Synthetic cutover contracts; no production, Docker daemon or HTTP calls."""
+import contextlib
 import copy
 import importlib.util
 import json
@@ -452,8 +453,167 @@ class ExistingRuntimeContracts(unittest.TestCase):
                     with self.subTest(drift=drift), self.assertRaisesRegex(cutover.backup.ProofError, "predecessor_database_drift"):
                         cutover.predecessor_config(reference, current, changed)
 
+    def moved_fixture(self, root):
+        """The pinned packet after a host move: recreated containers and a rotated .env."""
+        state, _, current, database, base = self.fixture(root)
+        project = root/"project"; project.mkdir()
+        compose, env, env_copy = project/"docker-compose.yml", project/".env", project/".env.copy"
+        compose.write_text("services: {}\n")
+        recorded_env = b"# synthetic\nOPSOLID_DB_PASSWORD=before\nJWT_SECRET=unchanged\nDATABASE_URL=postgresql://owner:before@opsolid-db:5432/opsolid\n"
+        env_copy.write_bytes(recorded_env)
+        env.write_bytes(recorded_env.replace(b"=before", b"=after").replace(b":before@", b":after@"))
+        db_labels = {"com.docker.compose.project": "opsolid-website", "com.docker.compose.service": "opsolid-db", "com.docker.compose.version": "5.1.3",
+                     "com.docker.compose.project.config_files": str(cutover.COMPOSE), "com.docker.compose.project.working_dir": str(cutover.PROJECT),
+                     "com.docker.compose.image": "sha256:"+"1"*64, "com.docker.compose.replace": "old", "org.example.reviewed": "yes"}
+        database["Config"].update(Hostname="7"*12, Labels=db_labels, Env=["POSTGRES_USER=owner", "POSTGRES_PASSWORD=bootstrap", "PGDATA=/var/lib/postgresql/data/pgdata"])
+        database["HostConfig"].update(Dns=[], DnsOptions=[], DnsSearch=[])
+        database["NetworkSettings"]["Networks"] = {"opsolid-website_internal": {"NetworkID": "old-internal", "Aliases": ["opsolid-db", "7"*12], "DNSNames": ["opsolid-db", "7"*12], "IPAddress": "192.0.2.7", "EndpointID": "old"}}
+        snapshot = json.loads((state/"snapshot.json").read_text())
+        snapshot["baseline"]["database"] = database
+        snapshot["originals"] = {str(compose): cutover.role.digest_file(compose), str(env): cutover.role.digest_file(env_copy)}
+        (state/"snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
+        self.manifest(state)
+        reference = {"state": str(state), "manifest_sha256": cutover.role.digest_file(state/"manifest.json")}
+        moved_app = copy.deepcopy(current)
+        moved_app.update(Id="8"*64)
+        moved_app["Config"]["Hostname"] = "8"*12
+        moved_app["Config"]["Labels"].update({"com.docker.compose.project.working_dir": str(state), "com.docker.compose.config-hash": "new-host"})
+        moved_app["NetworkSettings"]["Networks"]["opsolid-website_internal"].update(NetworkID="new-internal", EndpointID="new", IPAddress="192.0.2.8", Aliases=["opsolid-app", "opsolid", "8"*12], DNSNames=["opsolid-app", "8"*12])
+        moved_db = copy.deepcopy(database)
+        moved_db.update(Id="9"*64)
+        moved_db["State"]["StartedAt"] = "on-new-host"
+        moved_db["Config"].update(Hostname="9"*12, Env=list(reversed(database["Config"]["Env"])))
+        moved_db["Config"]["Labels"] = {**{key: value for key, value in db_labels.items() if key != "com.docker.compose.replace"},
+                                        "com.docker.compose.version": "5.8.0", "com.docker.compose.image": "sha256:"+"2"*64, "com.docker.compose.project.environment_file": f"{state}/empty.env",
+                                        "com.docker.compose.project.config_files": f"{state}/base.json,{state}/forward.json", "com.docker.compose.project.working_dir": str(state)}
+        moved_db["HostConfig"].update(Dns=None, DnsOptions=None, DnsSearch=None)
+        moved_db["NetworkSettings"]["Networks"]["opsolid-website_internal"].update(NetworkID="new-internal", EndpointID="new", IPAddress="192.0.2.9", Aliases=["opsolid-db", "9"*12], DNSNames=["opsolid-db", "9"*12])
+        move = {"env_copy": env_copy, "env_keys": frozenset({b"DATABASE_URL", b"OPSOLID_DB_PASSWORD"})}
+        return SimpleNamespace(state=state, reference=reference, app=moved_app, database=moved_db, base=base, move=move, compose=compose, env=env, env_copy=env_copy, baseline_app=current, baseline_db=database)
+
+    def moved_patches(self, root, case, moves):
+        stack = contextlib.ExitStack()
+        for target, name, value in ((cutover.backup, "BASE", root), (cutover, "COMPOSE", case.compose), (cutover, "ENV", case.env),
+                                    (cutover, "HOST_MOVES", moves), (cutover, "run", lambda *_a, **_k: json.dumps(case.base).encode())):
+            stack.enter_context(patch.object(target, name, value))
+        stack.enter_context(patch.object(cutover.backup, "secure_path"))
+        return stack
+
+    def test_host_move_is_accepted_only_for_the_pinned_predecessor(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            case = self.moved_fixture(root)
+            with self.moved_patches(root, case, {case.state: case.move}):
+                self.assertEqual(cutover.predecessor_config(case.reference, case.app, case.database), case.base)
+                # An unchanged .env also passes on the pinned path.
+                case.env.write_bytes(case.env_copy.read_bytes())
+                self.assertEqual(cutover.predecessor_config(case.reference, case.app, case.database), case.base)
+            case = self.moved_fixture(Path(tempfile.mkdtemp(dir=folder)).resolve())
+            root = case.state.parent
+            other = root/("app-cutover-"+"2"*24)
+            for moves, code in (({}, "original_compose_or_env_changed"), ({other: case.move}, "original_compose_or_env_changed")):
+                with self.subTest(moves=sorted(map(str, moves))), self.moved_patches(root, case, moves), self.assertRaisesRegex(cutover.backup.ProofError, code):
+                    cutover.predecessor_config(case.reference, case.app, case.database)
+            # Without the pin, each kind of move difference fails on its own.
+            case.env.write_bytes(case.env_copy.read_bytes())
+            for name, app_value, db_value, code in (
+                    ("database", case.baseline_app, case.database, "predecessor_database_drift"),
+                    ("working-dir", case.app, case.baseline_db, "private_compose_source_mismatch")):
+                with self.subTest(name=name), self.moved_patches(root, case, {}), self.assertRaisesRegex(cutover.backup.ProofError, code):
+                    cutover.predecessor_config(case.reference, app_value, db_value)
+            network_only = copy.deepcopy(case.app)
+            network_only["Config"]["Labels"]["com.docker.compose.project.working_dir"] = str(cutover.PROJECT)
+            with self.moved_patches(root, case, {}), self.assertRaisesRegex(cutover.backup.ProofError, "app_runtime_setting_drift"):
+                cutover.predecessor_config(case.reference, network_only, case.baseline_db)
+            # Post-flight and rollback keep the strict comparison by default.
+            env = cutover.candidate.environment_map(case.app["Config"]["Env"])
+            with self.assertRaisesRegex(cutover.backup.ProofError, "app_runtime_setting_drift"):
+                cutover.verify_app(case.baseline_app, case.app, OLD, env, {}, {"traefik.enable": "true"})
+            cutover.verify_app(case.baseline_app, case.app, OLD, env, {}, {"traefik.enable": "true"}, host_moved=True)
+
+    def test_host_move_still_rejects_every_unreviewed_difference(self):
+        def env_edit(transform):
+            return lambda case: case.env.write_bytes(transform(case.env.read_bytes()))
+        def db(change):
+            def apply(case): change(case.database)
+            return apply
+        def app_change(change):
+            def apply(case): change(case.app)
+            return apply
+        drifts = {
+            "env-other-key": (env_edit(lambda data: data.replace(b"JWT_SECRET=unchanged", b"JWT_SECRET=changed")), "host_move_env_change_unreviewed"),
+            "env-line-added": (env_edit(lambda data: data + b"UNREVIEWED=yes\n"), "host_move_env_change_unreviewed"),
+            "env-line-removed": (env_edit(lambda data: data.replace(b"JWT_SECRET=unchanged\n", b"")), "host_move_env_change_unreviewed"),
+            "env-key-renamed": (env_edit(lambda data: data.replace(b"DATABASE_URL=", b"DATABASE_URI=")), "host_move_env_change_unreviewed"),
+            "env-copy-changed": (lambda case: case.env_copy.write_bytes(case.env_copy.read_bytes() + b"#\n"), "host_move_env_copy_mismatch"),
+            "compose-changed": (lambda case: case.compose.write_text("services: {changed: {}}\n"), "original_compose_or_env_changed"),
+            "db-image": (db(lambda value: value.update(Image=NEW)), "predecessor_database_drift"),
+            "db-env-value": (db(lambda value: value["Config"]["Env"].__setitem__(0, "PGDATA=/elsewhere")), "predecessor_database_drift"),
+            "db-env-added": (db(lambda value: value["Config"]["Env"].append("UNREVIEWED=yes")), "predecessor_database_drift"),
+            "db-command": (db(lambda value: value["Config"].update(Cmd=["postgres", "-c", "unreviewed=on"])), "predecessor_database_drift"),
+            "db-published-port": (db(lambda value: value["HostConfig"].update(PortBindings={"5432/tcp": [{"HostIp": "0.0.0.0", "HostPort": "5432"}]})), "predecessor_database_drift"),
+            "db-privileged": (db(lambda value: value["HostConfig"].update(Privileged=True)), "predecessor_database_drift"),
+            "db-dns-server": (db(lambda value: value["HostConfig"].update(Dns=["198.51.100.1"])), "predecessor_database_drift"),
+            "db-mount": (db(lambda value: value["Mounts"][0].update(Source="/var/lib/elsewhere")), "predecessor_database_drift"),
+            "db-extra-network": (db(lambda value: value["NetworkSettings"]["Networks"].update(root_default={"NetworkID": "default"})), "predecessor_database_drift"),
+            "db-label": (db(lambda value: value["Config"]["Labels"].update({"org.example.reviewed": "no"})), "predecessor_database_drift"),
+            "db-compose-service": (db(lambda value: value["Config"]["Labels"].update({"com.docker.compose.service": "other"})), "predecessor_database_drift"),
+            "db-source-original": (db(lambda value: value["Config"]["Labels"].update({"com.docker.compose.project.config_files": str(cutover.COMPOSE)})), "host_move_database_source_mismatch"),
+            "db-source-dir": (db(lambda value: value["Config"]["Labels"].update({"com.docker.compose.project.working_dir": str(cutover.PROJECT)})), "host_move_database_source_mismatch"),
+            "app-environment": (app_change(lambda value: value["Config"]["Env"].append("UNREVIEWED=yes")), "app_environment_drift"),
+            "app-image": (app_change(lambda value: value.update(Image=NEW)), "app_identity_mismatch"),
+            "app-privileged": (app_change(lambda value: value["HostConfig"].update(Privileged=True)), "app_runtime_setting_drift"),
+            "app-extra-network": (app_change(lambda value: value["NetworkSettings"]["Networks"].update(root_default={"NetworkID": "default"})), "app_runtime_setting_drift"),
+            "app-working-dir": (app_change(lambda value: value["Config"]["Labels"].update({"com.docker.compose.project.working_dir": "/tmp/elsewhere"})), "private_compose_source_mismatch"),
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            for name, (change, code) in drifts.items():
+                case = self.moved_fixture(Path(tempfile.mkdtemp(dir=folder)).resolve())
+                change(case)
+                with self.subTest(drift=name), self.moved_patches(case.state.parent, case, {case.state: case.move}), self.assertRaisesRegex(cutover.backup.ProofError, code):
+                    cutover.predecessor_config(case.reference, case.app, case.database)
+
+    def test_packet_prepared_after_host_move_is_strict_again(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            case = self.moved_fixture(root)
+            expected = {"app": {"id": case.app["Id"], "image": OLD}, "database": {"id": case.database["Id"]}}
+            path = root/"expected.json"; path.write_text(json.dumps(expected))
+            args = SimpleNamespace(expected=path, current_state=case.state, current_manifest_sha256=case.reference["manifest_sha256"], candidate_image=NEW, commit=COMMIT)
+            def run(command, **_):
+                if command[:2] == ["image", "inspect"]:
+                    return json.dumps([{"Id": NEW, "Config": {"Labels": {"org.opencontainers.image.revision": COMMIT}, "Env": []}}]).encode()
+                self.assertIn("config", command); self.assertNotIn("up", command)
+                paths = [Path(command[index+1]) for index, value in enumerate(command) if value == "-f"]
+                value = json.loads(paths[0].read_text()); overlay = json.loads(paths[1].read_text())
+                for key, item in overlay.get("services", {}).get("opsolid", {}).items():
+                    if key == "environment": value["services"]["opsolid"][key].update(item)
+                    else: value["services"]["opsolid"][key] = item
+                return json.dumps(value).encode()
+            with self.moved_patches(root, case, {case.state: case.move}), patch.object(cutover, "run", side_effect=run), patch.object(cutover.backup, "validate_expected"), patch.object(cutover.backup, "production_snapshot", return_value={"app": case.app, "database": case.database}), patch.object(cutover.backup, "unchanged"), patch.object(cutover, "other_containers", return_value=[]), patch.object(cutover, "verify_existing_role"):
+                fresh = cutover.prepare_existing(args)
+                snapshot = cutover.load_packet(fresh)
+                self.assertNotIn(fresh, cutover.HOST_MOVES)
+                self.assertEqual(snapshot["originals"], cutover.original_hashes())
+                self.assertNotEqual(snapshot["originals"][str(case.env)], cutover.role.digest_file(case.env_copy))
+                self.assertEqual(snapshot["baseline"]["database"], case.database)
+                # After a failed forward and its rollback, the next release checks the
+                # new packet with the exact rules: the new host is now the baseline.
+                restored = copy.deepcopy(case.app)
+                restored["Config"]["Labels"].update({"com.docker.compose.project.config_files": f"{fresh}/base.json,{fresh}/rollback.json", "com.docker.compose.project.working_dir": str(cutover.PROJECT)})
+                fresh_ref = {"state": str(fresh), "manifest_sha256": cutover.role.digest_file(fresh/"manifest.json")}
+                cutover.predecessor_config(fresh_ref, restored, case.database)
+                for drift in ("network-id", "database-labels", "env-rotated-again"):
+                    app_value, db_value = copy.deepcopy(restored), copy.deepcopy(case.database)
+                    if drift == "network-id": app_value["NetworkSettings"]["Networks"]["opsolid-website_internal"]["NetworkID"] = "third-host"
+                    elif drift == "database-labels": db_value["Config"]["Labels"]["com.docker.compose.version"] = "9.9.9"
+                    else: case.env.write_bytes(case.env.read_bytes().replace(b"=after", b"=again"))
+                    with self.subTest(drift=drift), self.assertRaises(cutover.backup.ProofError):
+                        cutover.predecessor_config(fresh_ref, app_value, db_value)
+
     def test_legacy_script_hash_is_accepted_only_for_exact_predecessor_not_apply(self):
-        self.assertEqual(sorted(path.name for path in cutover.LEGACY_PREDECESSORS), ["app-cutover-1a6a38b57fda46b6b8c39eac", "app-cutover-1f5ed7aa270c4db798cb19ce", "app-cutover-7353db231df54fe88a181280", "app-cutover-d5434be240b94b7b934a886e"])
+        self.assertEqual(sorted(path.name for path in cutover.LEGACY_PREDECESSORS), ["app-cutover-1a6a38b57fda46b6b8c39eac", "app-cutover-1f5ed7aa270c4db798cb19ce", "app-cutover-7353db231df54fe88a181280", "app-cutover-bc99883be8c14668b2527584", "app-cutover-d5434be240b94b7b934a886e"])
+        self.assertEqual(cutover.LEGACY_PREDECESSORS[cutover.backup.BASE / "app-cutover-bc99883be8c14668b2527584"], "52fdfc1bf84442593c7ce30267136edaed7fa54d08b981ddc6d16907ab57da9c")
         self.assertTrue(all(path.parent == cutover.backup.BASE and re.fullmatch(r"[a-f0-9]{64}", digest) for path, digest in cutover.LEGACY_PREDECESSORS.items()))
         digests = list(cutover.LEGACY_PREDECESSORS.values())
         self.assertEqual(len(set(digests)), len(digests))

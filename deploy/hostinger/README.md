@@ -141,6 +141,17 @@ membership must still match. Between a packet's own prepare and apply the exact
 fingerprint still applies. The September 17 and 20 packets are accepted as
 predecessors only together with the executable digest that wrote each of them.
 
+After the 2026-12-03 host move, the live packet `app-cutover-bc99883b…` is the
+one entry in `HOST_MOVES`. As a predecessor, and only there, it may show what
+the move did: app and database recreated from the packet's own files (new
+container and network IDs, Compose bookkeeping labels, the packet folder as
+working dir, Env order, empty instead of null DNS lists) and a `.env` that
+differs from the recorded one only in two reviewed credential values (proved
+against the recorded copy's digest). Everything else stays exact. The packet
+prepared from it records the new host as its baseline, so later releases use
+the strict rules again. `--mode prepare` cannot re-anchor instead: it requires
+the live app to come from `docker-compose.yml` and it changes the runtime login.
+
 The post-cutover proof (`READ_PROOF` in the cutover script) checks only
 `/api/health` (exact commit, `dbOk: true`) and the database identity. After
 `apply --execute`, check the public site by hand:
