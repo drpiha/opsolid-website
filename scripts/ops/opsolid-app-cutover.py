@@ -60,7 +60,14 @@ HOST_MOVES = {
         "env_keys": frozenset({b"DATABASE_URL", b"OPSOLID_DB_PASSWORD"}),
     },
 }
-COMPOSE_SCOPE_LABELS = ("com.docker.compose.project", "com.docker.compose.service")
+# The Compose labels the move changed on the database (measured); every other
+# label, Compose's own included, must still match.
+MOVED_DATABASE_LABELS = frozenset({"com.docker.compose.image", "com.docker.compose.project.config_files", "com.docker.compose.project.environment_file",
+                                   "com.docker.compose.project.working_dir", "com.docker.compose.replace", "com.docker.compose.version"})
+# A rotated .env value must not contain anything that changes how the dotenv
+# parser reads the following lines or other keys: no inner quote, $, #, backslash
+# or whitespace.
+SAFE_DOTENV_VALUE = re.compile(rb"""[A-Za-z0-9._~:/@?&=%+-]*|"[A-Za-z0-9._~:/@?&=%+-]*"|'[A-Za-z0-9._~:/@?&=%+-]*'""")
 
 
 def run(args, timeout=60):
@@ -174,13 +181,12 @@ def restarted_database(container):
 
 def moved_database(container):
     # The same database recreated on a new host by Compose: a new Id, hostname,
-    # Compose bookkeeping labels and network IDs, Env in another order and empty
-    # DNS lists instead of null. Image, the rest of Config, Env as a mapping, every
-    # other HostConfig value (ports, privileges, capabilities), mounts, network
-    # membership and all non-Compose labels must still match.
+    # the measured Compose bookkeeping labels and network IDs, Env in another order
+    # and empty DNS lists instead of null. Image, the rest of Config, Env as a
+    # mapping, every other HostConfig value (ports, privileges, capabilities),
+    # mounts, network membership and all other labels must still match.
     config = {key: value for key, value in container["Config"].items() if key not in {"Env", "Hostname", "Labels"}}
-    labels = {key: value for key, value in (container["Config"].get("Labels") or {}).items()
-              if not key.startswith("com.docker.compose.") or key in COMPOSE_SCOPE_LABELS}
+    labels = {key: value for key, value in (container["Config"].get("Labels") or {}).items() if key not in MOVED_DATABASE_LABELS}
     return normalize({"Image": container["Image"], "Config": config, "Env": candidate.environment_map(container["Config"].get("Env")),
                       "Labels": labels, "HostConfig": container["HostConfig"], "Mounts": container["Mounts"],
                       "Networks": network_settings(container, host_moved=True)})
@@ -214,7 +220,8 @@ def dotenv_key(line):
 def verify_moved_originals(recorded, move):
     # The compose file is byte-equal. .env is equal, or it is the recorded .env
     # (proved by the copy's digest) with only the reviewed keys' values changed:
-    # same lines in the same order, no line added, removed or re-keyed.
+    # same lines in the same order, no line added, removed or re-keyed, and both
+    # values of a changed line plain (SAFE_DOTENV_VALUE).
     current = original_hashes()
     require(set(current) == set(recorded) and current[str(COMPOSE)] == recorded[str(COMPOSE)], "original_compose_or_env_changed")
     if current[str(ENV)] == recorded[str(ENV)]:
@@ -222,8 +229,13 @@ def verify_moved_originals(recorded, move):
     copy_bytes, live_bytes = source_file(move["env_copy"]).read_bytes(), source_file(ENV).read_bytes()
     require(hashlib.sha256(copy_bytes).hexdigest() == recorded[str(ENV)] and hashlib.sha256(live_bytes).hexdigest() == current[str(ENV)], "host_move_env_copy_mismatch")
     before, after = copy_bytes.split(b"\n"), live_bytes.split(b"\n")
-    require(len(before) == len(after) and all(old == new or (dotenv_key(old) == dotenv_key(new) and dotenv_key(old) in move["env_keys"])
-                                              for old, new in zip(before, after)), "host_move_env_change_unreviewed")
+    require(len(before) == len(after), "host_move_env_change_unreviewed")
+    for old, new in zip(before, after):
+        if old == new:
+            continue
+        key = dotenv_key(old)
+        require(key in move["env_keys"] and dotenv_key(new) == key, "host_move_env_change_unreviewed")
+        require(all(SAFE_DOTENV_VALUE.fullmatch(line.strip().split(b"=", 1)[1]) for line in (old, new)), "host_move_env_value_unsafe")
 
 
 def other_containers(excluded_id):

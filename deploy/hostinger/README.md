@@ -151,6 +151,9 @@ against the recorded copy's digest). Everything else stays exact. The packet
 prepared from it records the new host as its baseline, so later releases use
 the strict rules again. `--mode prepare` cannot re-anchor instead: it requires
 the live app to come from `docker-compose.yml` and it changes the runtime login.
+Until that next packet is applied, `apply` enters this check again, so keep the
+recorded `.env` copy unchanged until then (if it is gone, apply stops). Remove
+the `HOST_MOVES` entry in the first change after the next verified release.
 
 The post-cutover proof (`READ_PROOF` in the cutover script) checks only
 `/api/health` (exact commit, `dbOk: true`) and the database identity. After
