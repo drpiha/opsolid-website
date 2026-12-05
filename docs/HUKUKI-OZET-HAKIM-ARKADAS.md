@@ -12,7 +12,7 @@
 1. **Kutasia (kutasia.com)** — Otel, restoran, kuaför gibi yerel işletmelerin kendi müşteri mesajlarını (WhatsApp, Instagram, e-posta) tek panelde yönettiği bir SaaS. Türkiye pazarı ağırlıklı.
 2. **OpSolid + Verso (opsolid.de)** — Almanya merkezli marka. Verso, dijital kartvizit ürünü; Avrupa + Türkiye + global B2C/B2B satış hedefi.
 
-**Teknik durum:** Her iki uygulama da aynı sunucuda (Hostinger, **Vilnius / Litvanya**, AB içi). Veritabanı dahil tüm veri AB toprağında. Yapay zeka ve ödeme için ABD merkezli sağlayıcılar (OpenAI, Anthropic, Stripe) kullanıyorum — bunlara dış aktarım var.
+**Teknik durum:** Her iki uygulama da aynı sunucuda (Hostinger, **Düsseldorf / Almanya**, AB içi; 3 Aralık 2026'ya kadar Vilnius / Litvanya). Veritabanı dahil tüm veri AB toprağında. Yapay zeka ve ödeme için ABD merkezli sağlayıcılar (OpenAI, Anthropic, Stripe) kullanıyorum — bunlara dış aktarım var.
 
 **Hukuki konum:** Şu an Almanya'da kuruluş aşamasında **Einzelunternehmen** (şahıs şirketi) olarak başvurdum; Türkiye'de bir tüzel kişiliğim yok. Solo kurucuyum, çalışanım yok.
 
