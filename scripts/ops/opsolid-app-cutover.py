@@ -10,6 +10,7 @@ An independent release GO is required before the operator uses --execute.
 import argparse
 import copy
 from decimal import Decimal
+import hashlib
 import importlib.util
 import json
 import os
@@ -41,9 +42,32 @@ LEGACY_PREDECESSORS = {
     backup.BASE / "app-cutover-d5434be240b94b7b934a886e": "bb958107c41acd80a24c0bcecb945c0798bb7a71863dce25873b35f47fa92f38",
     # 5c02e81 release (2026-10-27), written by this script before the v7 read-proof change.
     backup.BASE / "app-cutover-7353db231df54fe88a181280": "277725db2878ca0aed5d42c8a5acdc96bfbb2c8fe312272e1baa16a117fce104",
+    # a938c68 release (2026-11-27), written by this script before the host-move change.
+    backup.BASE / "app-cutover-bc99883be8c14668b2527584": "52fdfc1bf84442593c7ce30267136edaed7fa54d08b981ddc6d16907ab57da9c",
 }
 # Per-start network endpoint values; a restarted container receives new ones.
 ENDPOINT_FIELDS = {"EndpointID", "IPAddress", "IPPrefixLen", "Gateway", "GlobalIPv6Address", "GlobalIPv6PrefixLen", "IPv6Gateway", "MacAddress"}
+# One reviewed host move (2026-12-03). The live packet's app and database were
+# recreated on the new VPS from the packet's own files (new container and network
+# IDs, Compose bookkeeping labels, packet folder as working dir), and two database
+# credential values in .env were rotated beforehand; env_copy is the .env the packet
+# recorded. Only this packet, and only as a predecessor, may differ from its
+# baseline in exactly these ways. The next packet records the new host as its
+# baseline, so the strict chain resumes with it.
+HOST_MOVES = {
+    backup.BASE / "app-cutover-bc99883be8c14668b2527584": {
+        "env_copy": PROJECT / ".env.bak-dbrot-20261201-1340",
+        "env_keys": frozenset({b"DATABASE_URL", b"OPSOLID_DB_PASSWORD"}),
+    },
+}
+# The Compose labels the move changed on the database (measured); every other
+# label, Compose's own included, must still match.
+MOVED_DATABASE_LABELS = frozenset({"com.docker.compose.image", "com.docker.compose.project.config_files", "com.docker.compose.project.environment_file",
+                                   "com.docker.compose.project.working_dir", "com.docker.compose.replace", "com.docker.compose.version"})
+# A rotated .env value must not contain anything that changes how the dotenv
+# parser reads the following lines or other keys: no inner quote, $, #, backslash
+# or whitespace.
+SAFE_DOTENV_VALUE = re.compile(rb"""[A-Za-z0-9._~:/@?&=%+-]*|"[A-Za-z0-9._~:/@?&=%+-]*"|'[A-Za-z0-9._~:/@?&=%+-]*'""")
 
 
 def run(args, timeout=60):
@@ -134,14 +158,19 @@ def normalize(value):
         return [normalize(item) for item in value]
     return value
 
-def stable_runtime(container):
-    config = {key: value for key, value in container["Config"].items() if key not in {"Env", "Image", "Hostname", "Labels"}}
+def network_settings(container, *, host_moved=False):
+    # Endpoint values are per start; a host move also creates new networks (IDs).
+    ignored = ENDPOINT_FIELDS | {"Aliases", "DNSNames"} | ({"NetworkID"} if host_moved else set())
     networks = {}
     for name, net in container["NetworkSettings"]["Networks"].items():
-        networks[name] = {key: value for key, value in net.items() if key not in ENDPOINT_FIELDS | {"Aliases", "DNSNames"}}
+        networks[name] = {key: value for key, value in net.items() if key not in ignored}
         for key in ("Aliases", "DNSNames"):
             networks[name][key] = sorted(value for value in net.get(key) or [] if value not in (container["Id"], container["Id"][:12]))
-    return normalize({"Config": config, "HostConfig": container["HostConfig"], "Mounts": backup.mounts(container), "Networks": networks})
+    return networks
+
+def stable_runtime(container, *, host_moved=False):
+    config = {key: value for key, value in container["Config"].items() if key not in {"Env", "Image", "Hostname", "Labels"}}
+    return normalize({"Config": config, "HostConfig": container["HostConfig"], "Mounts": backup.mounts(container), "Networks": network_settings(container, host_moved=host_moved)})
 
 def restarted_database(container):
     # A host reboot or daemon restart keeps the same database container but
@@ -150,24 +179,63 @@ def restarted_database(container):
                 for name, net in container["NetworkSettings"]["Networks"].items()}
     return {**{key: container[key] for key in ("Id", "Image", "Config", "HostConfig", "Mounts")}, "Networks": networks}
 
-def verify_app(before, after, image, env, image_labels, explicit_labels):
+def moved_database(container):
+    # The same database recreated on a new host by Compose: a new Id, hostname,
+    # the measured Compose bookkeeping labels and network IDs, Env in another order
+    # and empty DNS lists instead of null. Image, the rest of Config, Env as a
+    # mapping, every other HostConfig value (ports, privileges, capabilities),
+    # mounts, network membership and all other labels must still match.
+    config = {key: value for key, value in container["Config"].items() if key not in {"Env", "Hostname", "Labels"}}
+    labels = {key: value for key, value in (container["Config"].get("Labels") or {}).items() if key not in MOVED_DATABASE_LABELS}
+    return normalize({"Image": container["Image"], "Config": config, "Env": candidate.environment_map(container["Config"].get("Env")),
+                      "Labels": labels, "HostConfig": container["HostConfig"], "Mounts": container["Mounts"],
+                      "Networks": network_settings(container, host_moved=True)})
+
+def verify_app(before, after, image, env, image_labels, explicit_labels, *, host_moved=False):
     require(after["Name"] == "/opsolid-app" and after["Image"] == image, "app_identity_mismatch")
     labels = after["Config"].get("Labels") or {}
     require(labels.get("com.docker.compose.project") == "opsolid-website" and labels.get("com.docker.compose.service") == "opsolid", "app_compose_identity_mismatch")
-    require(stable_runtime(after) == stable_runtime(before), "app_runtime_setting_drift")
+    require(stable_runtime(after, host_moved=host_moved) == stable_runtime(before, host_moved=host_moved), "app_runtime_setting_drift")
     require(candidate.environment_map(after["Config"]["Env"]) == env, "app_environment_drift")
     expected_labels = {**(image_labels or {}), **explicit_labels}
     require({key: value for key, value in labels.items() if not key.startswith("com.docker.compose.")} == expected_labels, "app_routing_or_image_labels_drift")
 
 
+def source_file(path):
+    require(path.resolve() == path and path.is_file() and not path.is_symlink(), "original_source_path_invalid")
+    info = path.stat()
+    require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not info.st_mode & 0o002, "original_source_world_writable")
+    return path
+
+
 def original_hashes():
-    result = {}
-    for path in (COMPOSE, ENV):
-        require(path.resolve() == path and path.is_file() and not path.is_symlink(), "original_source_path_invalid")
-        info = path.stat()
-        require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1 and not info.st_mode & 0o002, "original_source_world_writable")
-        result[str(path)] = role.digest_file(path)
-    return result
+    return {str(path): role.digest_file(source_file(path)) for path in (COMPOSE, ENV)}
+
+
+def dotenv_key(line):
+    stripped = line.strip()
+    return None if not stripped or stripped.startswith(b"#") or b"=" not in stripped else stripped.split(b"=", 1)[0].strip()
+
+
+def verify_moved_originals(recorded, move):
+    # The compose file is byte-equal. .env is equal, or it is the recorded .env
+    # (proved by the copy's digest) with only the reviewed keys' values changed:
+    # same lines in the same order, no line added, removed or re-keyed, and both
+    # values of a changed line plain (SAFE_DOTENV_VALUE).
+    current = original_hashes()
+    require(set(current) == set(recorded) and current[str(COMPOSE)] == recorded[str(COMPOSE)], "original_compose_or_env_changed")
+    if current[str(ENV)] == recorded[str(ENV)]:
+        return
+    copy_bytes, live_bytes = source_file(move["env_copy"]).read_bytes(), source_file(ENV).read_bytes()
+    require(hashlib.sha256(copy_bytes).hexdigest() == recorded[str(ENV)] and hashlib.sha256(live_bytes).hexdigest() == current[str(ENV)], "host_move_env_copy_mismatch")
+    before, after = copy_bytes.split(b"\n"), live_bytes.split(b"\n")
+    require(len(before) == len(after), "host_move_env_change_unreviewed")
+    for old, new in zip(before, after):
+        if old == new:
+            continue
+        key = dotenv_key(old)
+        require(key in move["env_keys"] and dotenv_key(new) == key, "host_move_env_change_unreviewed")
+        require(all(SAFE_DOTENV_VALUE.fullmatch(line.strip().split(b"=", 1)[1]) for line in (old, new)), "host_move_env_value_unsafe")
 
 
 def other_containers(excluded_id):
@@ -334,14 +402,25 @@ def predecessor_config(reference, app, database):
     state = Path(reference["state"])
     previous = load_packet(state, predecessor=True)
     require(role.digest_file(state/"manifest.json") == reference["manifest_sha256"], "predecessor_manifest_changed")
-    require(original_hashes() == previous["originals"], "original_compose_or_env_changed")
-    # The predecessor baseline may predate a host reboot. Between this packet's
-    # own prepare and apply, verify_surroundings still requires the exact fingerprint.
-    require(restarted_database(database) == restarted_database(previous["baseline"]["database"]), "predecessor_database_drift")
+    move = HOST_MOVES.get(state)
+    if move is None:
+        require(original_hashes() == previous["originals"], "original_compose_or_env_changed")
+        # The predecessor baseline may predate a host reboot. Between this packet's
+        # own prepare and apply, verify_surroundings still requires the exact fingerprint.
+        require(restarted_database(database) == restarted_database(previous["baseline"]["database"]), "predecessor_database_drift")
+    else:
+        verify_moved_originals(previous["originals"], move)
+        # The move recreated the database from this packet's own Compose files.
+        database_labels = database["Config"].get("Labels") or {}
+        require(database_labels.get("com.docker.compose.project.config_files") == f"{state}/base.json,{state}/forward.json"
+                and database_labels.get("com.docker.compose.project.working_dir") == str(state), "host_move_database_source_mismatch")
+        require(moved_database(database) == moved_database(previous["baseline"]["database"]), "predecessor_database_drift")
     labels = app["Config"].get("Labels") or {}
     directions = {f"{state}/base.json,{state}/{direction}.json": direction for direction in ("forward", "rollback")}
     direction = directions.get(labels.get("com.docker.compose.project.config_files"))
-    require(direction is not None and labels.get("com.docker.compose.project.working_dir") == str(PROJECT), "private_compose_source_mismatch")
+    # Compose without --project-directory used the packet folder on the new host.
+    working_dir = str(state) if move else str(PROJECT)
+    require(direction is not None and labels.get("com.docker.compose.project.working_dir") == working_dir, "private_compose_source_mismatch")
     before = previous["baseline"]["app"]
     target = json.loads((state/"base.json").read_text())
     if direction == "forward":
@@ -351,7 +430,7 @@ def predecessor_config(reference, app, database):
         image, env = previous["expected"]["app"]["image"], previous["rollback_env"]
         require(image == before["Image"] and env == candidate.environment_map(before["Config"]["Env"]), "predecessor_rollback_identity_mismatch")
         image_labels = {key: value for key, value in before["Config"]["Labels"].items() if not key.startswith("com.docker.compose.")}
-    verify_app(before, app, image, env, image_labels, previous["explicit_labels"])
+    verify_app(before, app, image, env, image_labels, previous["explicit_labels"], host_moved=move is not None)
     config = json.loads(run(compose_command(state, direction, "config")))
     require(config == target, "predecessor_compose_replay_changed")
     load_packet(state, predecessor=True)
