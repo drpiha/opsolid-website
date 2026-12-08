@@ -44,22 +44,22 @@ LEGACY_PREDECESSORS = {
     backup.BASE / "app-cutover-7353db231df54fe88a181280": "277725db2878ca0aed5d42c8a5acdc96bfbb2c8fe312272e1baa16a117fce104",
     # a938c68 release (2026-11-27), written by this script before the host-move change.
     backup.BASE / "app-cutover-bc99883be8c14668b2527584": "52fdfc1bf84442593c7ce30267136edaed7fa54d08b981ddc6d16907ab57da9c",
+    # 6b4aa61 release (2026-12-08, first on the new host), written by this script
+    # while it still held the host-move entry for bc99883b.
+    backup.BASE / "app-cutover-1dbf5e41e3b843459ca7a7bd": "28c1622385abdf32e876a4d39f39285f05c01bed36ee8e42123baf08b1e9fb70",
 }
 # Per-start network endpoint values; a restarted container receives new ones.
 ENDPOINT_FIELDS = {"EndpointID", "IPAddress", "IPPrefixLen", "Gateway", "GlobalIPv6Address", "GlobalIPv6PrefixLen", "IPv6Gateway", "MacAddress"}
-# One reviewed host move (2026-12-03). The live packet's app and database were
-# recreated on the new VPS from the packet's own files (new container and network
-# IDs, Compose bookkeeping labels, packet folder as working dir), and two database
-# credential values in .env were rotated beforehand; env_copy is the .env the packet
-# recorded. Only this packet, and only as a predecessor, may differ from its
-# baseline in exactly these ways. The next packet records the new host as its
-# baseline, so the strict chain resumes with it.
-HOST_MOVES = {
-    backup.BASE / "app-cutover-bc99883be8c14668b2527584": {
-        "env_copy": PROJECT / ".env.bak-dbrot-20261201-1340",
-        "env_keys": frozenset({b"DATABASE_URL", b"OPSOLID_DB_PASSWORD"}),
-    },
-}
+# Reviewed host moves: packet -> {"env_copy": the .env the packet recorded,
+# "env_keys": the credential keys rotated in .env}. Such a packet, and only as a
+# predecessor, may show what a move does: app and database recreated from the
+# packet's own files (new container and network IDs, Compose bookkeeping labels,
+# packet folder as working dir) and only those .env values changed. Empty since
+# the 6b4aa61 release: the 2026-12-03 move (bc99883b) is done, and its successor
+# 1dbf5e41 recorded the new host as its baseline. With no entry every predecessor
+# gets the strict checks; a future move adds one pinned entry in its own reviewed
+# change and removes it after the next verified release.
+HOST_MOVES = {}
 # The Compose labels the move changed on the database (measured); every other
 # label, Compose's own included, must still match.
 MOVED_DATABASE_LABELS = frozenset({"com.docker.compose.image", "com.docker.compose.project.config_files", "com.docker.compose.project.environment_file",
