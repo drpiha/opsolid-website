@@ -157,9 +157,13 @@ as its baseline and is listed in `LEGACY_PREDECESSORS` with the executable that
 wrote it, so the next `prepare-existing` checks it with the strict rules. Apply
 or roll back 1dbf5e41 itself only from its release folder
 (`/root/opsolid-release-6b4aa61`): a packet is applied by the executable that
-wrote it. Its forward re-apply (after a rollback) checks bc99883b with the
-host-move rules again, so keep `/opt/opsolid-website/.env.bak-dbrot-20261201-1340`
-until the next release's packet is applied. A future move adds one pinned entry
+wrote it (any other one stops with `cutover_manifest_invalid`). If that folder
+is gone, `git show 6b4aa61:scripts/ops/opsolid-app-cutover.py` is that
+executable (sha256 `28c16223…`). Its forward re-apply (after a rollback) checks
+bc99883b with the host-move rules again and needs
+`/opt/opsolid-website/.env.bak-dbrot-20261201-1340`; without that copy it stops
+before changing anything (`original_source_path_invalid`). Keep the copy while
+re-applying 1dbf5e41 is a way back you want. A future move adds one pinned entry
 in its own reviewed change and removes it after the next verified release.
 
 The post-cutover proof (`READ_PROOF` in the cutover script) checks only
