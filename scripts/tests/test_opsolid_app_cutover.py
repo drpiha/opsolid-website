@@ -642,8 +642,11 @@ class ExistingRuntimeContracts(unittest.TestCase):
                         cutover.predecessor_config(fresh_ref, app_value, db_value)
 
     def test_legacy_script_hash_is_accepted_only_for_exact_predecessor_not_apply(self):
-        self.assertEqual(sorted(path.name for path in cutover.LEGACY_PREDECESSORS), ["app-cutover-1a6a38b57fda46b6b8c39eac", "app-cutover-1f5ed7aa270c4db798cb19ce", "app-cutover-7353db231df54fe88a181280", "app-cutover-bc99883be8c14668b2527584", "app-cutover-d5434be240b94b7b934a886e"])
+        self.assertEqual(sorted(path.name for path in cutover.LEGACY_PREDECESSORS), ["app-cutover-1a6a38b57fda46b6b8c39eac", "app-cutover-1dbf5e41e3b843459ca7a7bd", "app-cutover-1f5ed7aa270c4db798cb19ce", "app-cutover-7353db231df54fe88a181280", "app-cutover-bc99883be8c14668b2527584", "app-cutover-d5434be240b94b7b934a886e"])
         self.assertEqual(cutover.LEGACY_PREDECESSORS[cutover.backup.BASE / "app-cutover-bc99883be8c14668b2527584"], "52fdfc1bf84442593c7ce30267136edaed7fa54d08b981ddc6d16907ab57da9c")
+        self.assertEqual(cutover.LEGACY_PREDECESSORS[cutover.backup.BASE / "app-cutover-1dbf5e41e3b843459ca7a7bd"], "28c1622385abdf32e876a4d39f39285f05c01bed36ee8e42123baf08b1e9fb70")
+        # The 2026-12-03 move is done: no packet gets the host-move tolerances any more.
+        self.assertEqual(cutover.HOST_MOVES, {})
         self.assertTrue(all(path.parent == cutover.backup.BASE and re.fullmatch(r"[a-f0-9]{64}", digest) for path, digest in cutover.LEGACY_PREDECESSORS.items()))
         digests = list(cutover.LEGACY_PREDECESSORS.values())
         self.assertEqual(len(set(digests)), len(digests))
