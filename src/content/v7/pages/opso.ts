@@ -13,6 +13,11 @@ export const APP_STORE = "https://apps.apple.com/app/id6826541629" as const;
 /** Public Google Play listing (live since 2026-11-09: EU/EEA, Switzerland, UK; more countries in Google review). Reused by the Produkte page. */
 export const PLAY = "https://play.google.com/store/apps/details?id=de.opsolid.verso" as const;
 
+/** The product's own site. Its start page has an address of its own in German; the other one can be switched to Turkish. */
+const PRODUCT_SITE = { de: "https://card.opsolid.de/de", en: "https://card.opsolid.de/" } as const;
+/** How OpSo helps at a fair, in German only. */
+const FAIR_GUIDE = "https://card.opsolid.de/de/messe" as const;
+
 const APP = (loc: L3, n: string) => `/img/v7/opso/app/${loc}-${n}.webp`;
 const SCREEN = { w: 328, h: 710 } as const;
 const CARD = { w: 390, h: 844 } as const;
@@ -80,6 +85,7 @@ const de: PageDef = {
         ],
         "Live-Karte ansehen",
       ),
+      cta: { label: "Mehr zu OpSo auf card.opsolid.de", href: PRODUCT_SITE.de },
     },
     {
       t: "situations",
@@ -95,6 +101,7 @@ const de: PageDef = {
         { h: "Selbstständige, Dienstleister und lokale Betriebe", p: "Ein Link und ein QR-Code statt Stapel von Papierkarten." },
         { h: "Veranstalter und Community-Organisatoren", p: "Wer vieles organisiert, trifft viele und braucht einen Ort für alle Kontakte." },
       ],
+      cta: { label: "Anleitung: OpSo auf der Messe", href: FAIR_GUIDE },
     },
     {
       t: "steps",
@@ -340,6 +347,7 @@ const en: PageDef = {
         ],
         "View the live card",
       ),
+      cta: { label: "More about OpSo at card.opsolid.de", href: PRODUCT_SITE.en },
     },
     {
       t: "situations",
@@ -597,6 +605,7 @@ const tr: PageDef = {
         ],
         "Canlı kartı aç",
       ),
+      cta: { label: "OpSo hakkında daha fazlası: card.opsolid.de", href: PRODUCT_SITE.en },
     },
     {
       t: "situations",
