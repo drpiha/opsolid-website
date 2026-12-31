@@ -5,7 +5,8 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { AuthError, requireUser } from "@/lib/auth/require-user";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { AuthError } from "@/lib/auth/require-user";
 import { listChannelsForUser } from "@/lib/inbox/repository";
 
 export const runtime = "nodejs";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   let user;
   try {
-    user = await requireUser(req);
+    user = await requireAdmin(req);
   } catch (err) {
     if (err instanceof AuthError) return err.toResponse();
     throw err;

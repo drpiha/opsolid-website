@@ -16,8 +16,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { AuthError } from "@/lib/auth/require-user";
-import { CardDataSchema, OrderStatus, QrStyleSchema } from "@/lib/validation";
-import { validateManualSlug, isSlugAvailable } from "@/lib/slug";
+import { CardDataInput, isEditable, OrderStatus, QrStyleSchema } from "@/lib/validation";
+import { formerSlugs, isSlugAvailable, validateManualSlug } from "@/lib/slug";
 import { requireBearerUser } from "@/lib/api/v1/bearer-only";
 import { errorJson, readJsonBody } from "@/lib/api/v1/errors";
 import { applyCors, corsPreflight } from "@/lib/api/v1/cors";
@@ -26,6 +26,8 @@ import { CARD_API_SELECT, toApiCard } from "@/lib/api/v1/card-mapping";
 import { getTemplateById } from "@/config/card-templates";
 import { hashPassword } from "@/lib/auth/password";
 import { isPro } from "@/lib/auth/pro";
+import { mayBecomePicture } from "@/lib/own-picture";
+import { getSiteUrl } from "@/lib/stripe";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -36,7 +38,7 @@ const RATE_WINDOW_MS = 60 * 60 * 1000;
 
 const PatchSchema = z
   .object({
-    cardData: CardDataSchema.optional(),
+    cardData: CardDataInput.optional(),
     status: z
       .enum([
         OrderStatus.PUBLISHED,
@@ -161,10 +163,22 @@ export async function PATCH(
 
     const existing = await prisma.cardOrder.findUnique({
       where: { id: params.id },
-      select: { id: true, userId: true, slug: true, slugHistory: true, status: true },
+      select: { id: true, userId: true, slug: true, slugHistory: true, status: true, photoPath: true, logoPath: true },
     });
     if (!existing || existing.userId !== user.id) {
       return applyCors(errorJson("not_found", "Card not found.", 404), req);
+    }
+    // Publishing is up to the operator, and only a published card has a name to change.
+    const needsPublished =
+      parsed.data.status === OrderStatus.PUBLISHED || (!!parsed.data.slug && parsed.data.slug !== existing.slug);
+    if (!isEditable(existing.status) || (needsPublished && existing.status !== OrderStatus.PUBLISHED)) {
+      return applyCors(errorJson("not_editable", "This card cannot be changed.", 409), req);
+    }
+    if (
+      !mayBecomePicture(parsed.data.photoPath, existing.photoPath, getSiteUrl()) ||
+      !mayBecomePicture(parsed.data.logoPath, existing.logoPath, getSiteUrl())
+    ) {
+      return applyCors(errorJson("picture_invalid", "A new photo or logo must be an uploaded file.", 400), req);
     }
 
     const updateData: Record<string, unknown> = {};
@@ -262,12 +276,7 @@ export async function PATCH(
     if (parsed.data.feedbackEnabled !== undefined) {
       updateData.feedbackEnabled = parsed.data.feedbackEnabled;
     }
-    if (parsed.data.status !== undefined) {
-      updateData.status = parsed.data.status;
-      if (parsed.data.status === OrderStatus.PUBLISHED && !existing.status) {
-        updateData.publishedAt = new Date();
-      }
-    }
+    if (parsed.data.status !== undefined) updateData.status = parsed.data.status;
 
     if (parsed.data.slug && parsed.data.slug !== existing.slug) {
       const v = validateManualSlug(parsed.data.slug);
@@ -277,7 +286,7 @@ export async function PATCH(
           req,
         );
       }
-      if (!(await isSlugAvailable(v.slug))) {
+      if (!(await isSlugAvailable(v.slug, existing))) {
         return applyCors(
           errorJson("slug_taken", "Slug already taken.", 409),
           req,
@@ -285,10 +294,7 @@ export async function PATCH(
       }
       updateData.slug = v.slug;
       // Preserve the previous slug for permanent redirect support.
-      if (existing.slug) {
-        const next = Array.from(new Set([...(existing.slugHistory ?? []), existing.slug]));
-        updateData.slugHistory = next;
-      }
+      updateData.slugHistory = formerSlugs(existing);
     }
 
     const updated = await prisma.cardOrder.update({
@@ -342,19 +348,22 @@ export async function DELETE(
       return applyCors(errorJson("not_found", "Card not found.", 404), req);
     }
 
-    await prisma.cardOrder.update({
-      where: { id: params.id },
-      data: { status: OrderStatus.CANCELLED },
-    });
-    await prisma.orderStatusHistory.create({
-      data: {
-        orderId: existing.id,
-        fromStatus: existing.status,
-        toStatus: OrderStatus.CANCELLED,
-        actor: "user",
-        note: "Soft-deleted via /api/v1/cards/:id DELETE",
-      },
-    });
+    // A refunded card is offline already, and stays marked as refunded.
+    if (existing.status !== OrderStatus.REFUNDED) {
+      await prisma.cardOrder.update({
+        where: { id: params.id },
+        data: { status: OrderStatus.CANCELLED },
+      });
+      await prisma.orderStatusHistory.create({
+        data: {
+          orderId: existing.id,
+          fromStatus: existing.status,
+          toStatus: OrderStatus.CANCELLED,
+          actor: "user",
+          note: "Soft-deleted via /api/v1/cards/:id DELETE",
+        },
+      });
+    }
 
     return applyCors(
       NextResponse.json({ ok: true, id: existing.id }, { status: 200 }),

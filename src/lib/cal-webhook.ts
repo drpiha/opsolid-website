@@ -1,5 +1,6 @@
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { clientIp } from "./auth/rate-limit";
 import type { BookingInfo } from "./notifications";
 
 const MAX_BYTES = 64 * 1024;
@@ -25,7 +26,7 @@ export function createCalWebhookHandler(options: {
   maxReceipts?: number;
 }) {
   const receipts = new Map<string, { expiry: number; accepted: boolean }>();
-  let active = 0;
+  const active = new Map<string, number>();
   const now = options.now ?? Date.now;
   const capacity = options.maxReceipts ?? 2000;
   const response = (status: number, body: object) => Response.json(body, { status });
@@ -46,7 +47,7 @@ export function createCalWebhookHandler(options: {
         timedOut = true;
         reject(new Error("Body deadline"));
         void reader.cancel().catch(() => undefined);
-      }, 10_000);
+      }, 3_000);
     });
     try {
       for (;;) {
@@ -95,10 +96,17 @@ export function createCalWebhookHandler(options: {
       return response(200, { ok: true });
     } catch { return response(503, { error: "Notification delivery unavailable" }); }
   };
+  // At a time four requests of one address, and two hundred in all.
   return async (req: Request): Promise<Response> => {
-    if (active >= 4) return response(503, { error: "Webhook temporarily unavailable" });
-    active += 1;
+    const from = clientIp(req);
+    const ofOne = active.get(from) ?? 0;
+    if (ofOne >= 4 || Array.from(active.values()).reduce((sum, n) => sum + n, 0) >= 200) return response(503, { error: "Webhook temporarily unavailable" });
+    active.set(from, ofOne + 1);
     try { return await handle(req); }
-    finally { active -= 1; }
+    finally {
+      const left = active.get(from)! - 1;
+      if (left) active.set(from, left);
+      else active.delete(from);
+    }
   };
 }

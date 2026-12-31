@@ -16,12 +16,14 @@
 // =============================================================================
 
 const D360_BASE = "https://waba-v2.360dialog.io";
+/** This host's answers name the files the server downloads next, so it is always one of 360dialog's own. */
+export const D360_HOST = /^https:\/\/[a-z0-9-]{1,63}\.360dialog\.io(?:\/v1)?\/?$/;
 
 export interface WhatsAppConfig {
   apiKey: string;
   /** E.164 phone number (no leading +) of the business number. */
   phoneNumberId: string;
-  /** Optional override (Twilio etc.); defaults to 360dialog. */
+  /** Optional other host of 360dialog, such as its sandbox. */
   baseUrl?: string;
 }
 
@@ -37,7 +39,9 @@ export class WhatsAppApiError extends Error {
 }
 
 function baseUrl(config: WhatsAppConfig): string {
-  return (config.baseUrl ?? D360_BASE).replace(/\/$/, "");
+  const url = config.baseUrl || D360_BASE;
+  if (!D360_HOST.test(url)) throw new WhatsAppApiError(0, "The server address of this channel is not one of 360dialog.");
+  return url.replace(/\/$/, "");
 }
 
 interface SendResult {

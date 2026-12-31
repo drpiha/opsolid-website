@@ -97,6 +97,11 @@ export async function findChannelByExternalId(
   });
 }
 
+/** The channel a webhook writes to. The inbox is the operator's own, so the channel of any other account answers like none. */
+export async function findInboxChannel(id: string, type: ChannelType) {
+  return prisma.inboxChannel.findFirst({ where: { id, type, user: { role: "ADMIN" } } });
+}
+
 export async function listChannelsForUser(userId: string) {
   return prisma.inboxChannel.findMany({
     where: { userId },

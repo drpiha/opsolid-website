@@ -18,6 +18,8 @@ import { NextResponse } from "next/server";
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { publicCardUrlFor } from "@/lib/card-host";
+import { isRetiredSample } from "@/lib/cards/retired-samples";
+import { appendedClientIp } from "@/lib/opso-web/auth-ip-proof";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -50,19 +52,19 @@ export async function GET(
   const link = await prisma.cardLink.findUnique({
     where: { code },
     include: {
-      order: { select: { slug: true, status: true } },
+      order: { select: { slug: true, status: true, visibility: true } },
     },
   });
 
-  if (!link || !link.active || !link.order || link.order.status !== "PUBLISHED" || !link.order.slug) {
+  const ownTarget = link?.destinationUrl?.trim();
+  if (!link || !link.active || !link.order || link.order.status !== "PUBLISHED" || (link.order.visibility === "private" && !ownTarget) || !link.order.slug || isRetiredSample(link.order.slug)) {
     return NextResponse.redirect("https://opsolid.de/", 307);
   }
 
   // Record the scan before we redirect so analytics survive a closed tab.
   // Failures are non-fatal — the redirect always happens.
   const ua = (req.headers.get("user-agent") ?? "").slice(0, 300);
-  const xff = req.headers.get("x-forwarded-for") ?? "";
-  const ip = xff.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "";
+  const ip = appendedClientIp(req.headers) ?? "";
   const referer = req.headers.get("referer")?.slice(0, 500) ?? null;
 
   void prisma.scanEvent
@@ -87,7 +89,7 @@ export async function GET(
   // appended so the landing page knows where the visitor came from (and can
   // flow through to the vCard download / lead form).
   const destination =
-    link.destinationUrl?.trim() || publicCardUrlFor(link.order.slug);
+    ownTarget || publicCardUrlFor(link.order.slug);
 
   const url = new URL(destination);
   if (link.source) url.searchParams.set("src", link.source);

@@ -1,3 +1,4 @@
+import { isRetiredSample } from "@/lib/cards/retired-samples";
 import { prisma } from "@/lib/prisma";
 
 const SLUG_MIN = 3;
@@ -61,20 +62,27 @@ export function validateManualSlug(input: string): SlugValidation {
   if (!/^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])?$/.test(normalized)) {
     return { ok: false, reason: "invalid_chars" };
   }
-  if (RESERVED_SLUGS.has(normalized)) return { ok: false, reason: "reserved" };
+  if (RESERVED_SLUGS.has(normalized) || isRetiredSample(normalized)) return { ok: false, reason: "reserved" };
   return { ok: true, slug: normalized };
 }
 
 /**
- * Check whether a given (already-validated) slug is unique in CardOrder.
- * Returns true when free.
+ * Whether an (already validated) short name is free: no card has it, and no card of somebody else had it before. A former
+ * name keeps leading to its card, on printed codes too. `card` is the one that asks: it may go back to a name of its own.
  */
-export async function isSlugAvailable(slug: string): Promise<boolean> {
-  const existing = await prisma.cardOrder.findUnique({
-    where: { slug },
-    select: { id: true },
-  });
-  return !existing;
+export async function isSlugAvailable(
+  slug: string,
+  card?: { userId: string | null; slugHistory: string[] },
+): Promise<boolean> {
+  const others = card?.slugHistory.includes(slug)
+    ? []
+    : [{ slugHistory: { has: slug }, ...(card?.userId ? { OR: [{ userId: null }, { userId: { not: card.userId } }] } : {}) }];
+  return !(await prisma.cardOrder.findFirst({ where: { OR: [{ slug }, ...others] }, select: { id: true } }));
+}
+
+/** The former names a card keeps when it gives up `slug`: the last ten. */
+export function formerSlugs(card: { slug: string | null; slugHistory: string[] }): string[] {
+  return Array.from(new Set(card.slugHistory.filter((name) => name !== card.slug))).concat(card.slug ?? []).slice(-10);
 }
 
 interface BuildSlugOptions {
@@ -126,14 +134,14 @@ export async function ensureUniqueSlug(
 
   // First attempt: bare name (no suffix)
   const bare = base;
-  if (!(await prisma.cardOrder.findUnique({ where: { slug: bare }, select: { id: true } }))) {
+  if (await isSlugAvailable(bare)) {
     return bare;
   }
 
   // Numeric suffixes: anna-fischer-2, -3, …
   for (let n = 2; n <= MAX_SLUG_RETRIES; n++) {
     const slug = `${base}-${n}`;
-    if (!(await prisma.cardOrder.findUnique({ where: { slug }, select: { id: true } }))) {
+    if (await isSlugAvailable(slug)) {
       return slug;
     }
   }

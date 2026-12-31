@@ -59,7 +59,7 @@ export async function GET(req: Request) {
       endAt: true,
       description: true,
       coverPath: true,
-      _count: { select: { attendees: true } },
+      _count: { select: { attendees: { where: { card: { status: "PUBLISHED", visibility: "public" } } } } },
     },
   });
 

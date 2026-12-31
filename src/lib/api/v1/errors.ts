@@ -8,6 +8,7 @@
 // =============================================================================
 
 import { NextResponse } from "next/server";
+import { smallJson } from "@/lib/small-body";
 
 export interface ApiErrorBody {
   error: { code: string; message: string; details?: unknown };
@@ -29,13 +30,9 @@ export function errorJson(
   return res;
 }
 
-/** Read JSON body without throwing — returns null on parse failure. */
+/** Read JSON body without throwing — returns null on parse failure or above 256 KB (a full card is far smaller). */
 export async function readJsonBody<T = unknown>(
   req: Request,
 ): Promise<T | null> {
-  try {
-    return (await req.json()) as T;
-  } catch {
-    return null;
-  }
+  return (await smallJson(req, 256 * 1024)) as T | null;
 }

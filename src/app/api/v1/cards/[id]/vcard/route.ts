@@ -26,7 +26,7 @@ import { prisma } from "@/lib/prisma";
 import { CardDataSchema } from "@/lib/validation";
 import { applyCors, corsPreflight } from "@/lib/api/v1/cors";
 import { errorJson } from "@/lib/api/v1/errors";
-import { absoluteAssetUrl } from "@/lib/storage";
+import { loadOwnPicture } from "@/lib/own-picture";
 import { getSiteUrl } from "@/lib/stripe";
 import { publicCardContentAccess, publicCardContentCacheControl } from "@/lib/cards/content-access";
 import { formatVCard, vcardDownloadFilename } from "@/lib/vcard-public";
@@ -74,42 +74,10 @@ export async function GET(
   }
   const cardData = parsed.data;
 
-  // Photo: inline-embed when small (< 200 KB), otherwise skip — better to
-  // ship a slim .vcf than blow up the import dialog with a multi-MB blob.
-  // We HEAD-check Content-Length first; if the upstream omits it, we still
-  // do a GET because most blob CDNs return Content-Length on GET even if
-  // they didn't on HEAD. The buffer length check enforces the cap regardless.
+  // An uploaded photo goes into the file when it is small enough; otherwise the file stays slim and has none.
   const siteUrl = getSiteUrl();
-  const photoUrl = order.photoPath
-    ? absoluteAssetUrl(order.photoPath, siteUrl)
-    : null;
-  let photoBytes: { mime: string; base64: string } | undefined;
-  if (photoUrl && /^https:\/\//i.test(photoUrl)) {
-    try {
-      // Best-effort HEAD — if it returns Content-Length above the cap, skip.
-      const head = await fetch(photoUrl, { method: "HEAD", cache: "no-store" });
-      const lenHeader = head.headers.get("content-length");
-      const declaredLen = lenHeader ? parseInt(lenHeader, 10) : NaN;
-      if (Number.isFinite(declaredLen) && declaredLen > INLINE_PHOTO_LIMIT) {
-        // Too big — skip without fetching the body.
-      } else {
-        const res = await fetch(photoUrl, { cache: "no-store" });
-        if (res.ok) {
-          const buf = Buffer.from(await res.arrayBuffer());
-          if (buf.byteLength <= INLINE_PHOTO_LIMIT) {
-            const mime =
-              (res.headers.get("content-type") ?? "image/jpeg")
-                .split(";")[0]!
-                .trim();
-            photoBytes = { mime, base64: buf.toString("base64") };
-          }
-        }
-      }
-    } catch (err) {
-      // Photo fetch failures are non-fatal; the .vcf still imports without it.
-      console.warn("[v1/vcard] photo fetch failed:", err);
-    }
-  }
+  const photo = await loadOwnPicture(order.photoPath, siteUrl, INLINE_PHOTO_LIMIT);
+  const photoBytes = photo ? { mime: photo.mime, base64: photo.bytes.toString("base64") } : undefined;
 
   const cardPageUrl = `${siteUrl.replace(/\/$/, "")}/c/${order.slug ?? ""}`;
   const vcard = formatVCard({

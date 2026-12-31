@@ -8,6 +8,7 @@
 // =============================================================================
 
 import { NextResponse } from "next/server";
+import { smallJson } from "@/lib/small-body";
 
 export interface ErrorBody {
   error: { code: string; message: string };
@@ -34,11 +35,7 @@ export function errorResponse(
 export async function readJson<T = unknown>(
   req: Request,
 ): Promise<T | null> {
-  try {
-    return (await req.json()) as T;
-  } catch {
-    return null;
-  }
+  return (await smallJson(req, 16 * 1024)) as T | null;
 }
 
 /**

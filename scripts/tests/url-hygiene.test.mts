@@ -23,14 +23,14 @@ test("clean paths, deeper segments and non-locale prefixes are left alone", () =
 });
 
 test("app folders without an index page and unknown children are dead; real app routes are not", () => {
-  for (const p of ["/c", "/c/test", "/card", "/card/edit", "/card/edit/x/y", "/events", "/marketing", "/marketing/x"]) {
+  for (const p of ["/card", "/card/new", "/card/edit", "/card/edit/x/y", "/events", "/marketing", "/marketing/x"]) {
     assert.equal(M.isDeadAppPath(p), true, p);
   }
-  for (const p of ["/c/preview", "/card/new", "/card/edit/ord_1", "/card/manage/ord_1", "/events/some-fair", "/marketing/confirm", "/marketing/unsubscribe"]) {
+  for (const p of ["/card/edit/ord_1", "/card/manage/ord_1", "/events/some-fair", "/marketing/confirm", "/marketing/unsubscribe"]) {
     assert.equal(M.isDeadAppPath(p), false, p);
   }
   // marketing pages, other app folders and the root are never touched
-  for (const p of ["/", "/ki-beratung", "/card-preview", "/opso", "/dashboard", "/discover", "/contact", "/kontakt", "/datenschutz"]) {
+  for (const p of ["/", "/ki-beratung", "/opso", "/dashboard", "/contact", "/kontakt", "/datenschutz"]) {
     assert.equal(M.isDeadAppPath(p), false, p);
   }
 });

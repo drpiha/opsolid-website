@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { withSentryConfig } from "@sentry/nextjs";
 
 // C3 — Security headers applied to all responses.
@@ -53,6 +54,8 @@ const publicAssetCache = [
   { key: "Cache-Control", value: "public, max-age=86400, stale-while-revalidate=604800" },
 ];
 
+const RETIRED_SAMPLE_CARDS = createRequire(import.meta.url)("./src/config/retired-sample-cards.json");
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
@@ -67,6 +70,11 @@ const nextConfig = {
         source: "/(.*)",
         headers: securityHeaders,
       },
+      // Card pictures of April 2026 also have this address. Same rule as in src/app/api/uploads/[...path]/route.ts.
+      {
+        source: "/uploads/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; style-src 'unsafe-inline'; sandbox" }],
+      },
       { source: "/img/:path*", headers: publicAssetCache },
       // Hero video and posters (the v7 MediaFigure).
       { source: "/media/:path*", headers: publicAssetCache },
@@ -76,6 +84,17 @@ const nextConfig = {
       { source: "/blog/:file([^/]+\\.(?:jpg|jpeg|png|webp|avif))", headers: publicAssetCache },
       { source: "/site.webmanifest", headers: publicAssetCache },
     ];
+  },
+  // The sample cards of the retired web-card product are off the site: every address of theirs is answered as the card
+  // "-", a name no card can have (src/lib/slug.ts), so page, pictures, contact file and QR code all say "not found".
+  // A card name is a-z, 0-9 and "-" only, so a name with a "%" (another spelling of the same address) is none either.
+  async rewrites() {
+    const gone = [`:slug(${RETIRED_SAMPLE_CARDS.join("|")})`, ":slug([^/]*%[^/]*)"];
+    return {
+      beforeFiles: ["/c", "/api/cards", "/api/qr", "/api/v1/public/cards"].flatMap((base) =>
+        gone.map((slug) => ({ source: `${base}/${slug}/:rest*`, destination: `${base}/-/:rest*` })),
+      ),
+    };
   },
   // Locale-conventional aliases for the privacy page so direct URL hits work for users who type the
   // Turkish convention (gizlilik). /de/datenschutz is the live German slug since decision 80 (2026-11-15),

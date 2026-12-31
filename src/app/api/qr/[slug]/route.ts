@@ -11,15 +11,17 @@
 // Center overlay: when ?logo=1 is set we use the order's logoPath; when ?photo=1
 // we use photoPath. They're mutually exclusive (logo wins if both set).
 //
-// Caching: aggressive (5min s-maxage) — the QR rarely changes once published,
-// and edits flow through `revalidateTag('card-${slug}')`.
+// Caching: drawn once and kept in memory (src/lib/cards/drawn-once.ts); a
+// change of the card makes a new one.
 // =============================================================================
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { canPublishCardPreview } from "@/lib/card-share-visibility";
 import { renderQr } from "@/lib/qr/styled-server";
-import { absoluteAssetUrl } from "@/lib/storage";
+import { getPreset } from "@/lib/qr/presets";
+import { drawnOnce } from "@/lib/cards/drawn-once";
+import { loadOwnPicture, ownPictureUrl, pictureDataUrl } from "@/lib/own-picture";
 import { getSiteUrl } from "@/lib/stripe";
 import { publicCardUrlFor } from "@/lib/card-host";
 
@@ -62,8 +64,10 @@ export async function GET(
   // Fast path 1: AI Art QR (Replicate-generated PNG already in storage).
   // We let the client request it explicitly via ?ai=1 to avoid surprise
   // redirects when a designer or admin grabs the "raw" QR.
-  if (searchParams.get("ai") === "1" && saved?.ai?.generatedUrl) {
-    return NextResponse.redirect(saved.ai.generatedUrl, 302);
+  const siteUrl = getSiteUrl();
+  const artUrl = ownPictureUrl(saved?.ai?.generatedUrl, siteUrl);
+  if (searchParams.get("ai") === "1" && artUrl) {
+    return NextResponse.redirect(artUrl, 302);
   }
 
   // Fast path 2: client-rendered + saved QR (the "real" customer QR).
@@ -74,8 +78,9 @@ export async function GET(
     searchParams.has("primary") ||
     searchParams.has("accent") ||
     searchParams.has("format");
-  if (!wantsOverride && saved?.savedUrl) {
-    return NextResponse.redirect(saved.savedUrl, 302);
+  const savedUrl = ownPictureUrl(saved?.savedUrl, siteUrl);
+  if (!wantsOverride && savedUrl) {
+    return NextResponse.redirect(savedUrl, 302);
   }
 
   // Slow path: server-render fresh. Resolve preset + colors from query first,
@@ -103,13 +108,7 @@ export async function GET(
     (searchParams.get("photo") === "1" ||
       (searchParams.get("photo") === null && saved?.withPhoto));
 
-  const siteUrl = getSiteUrl();
-  let centerImageUrl: string | undefined;
-  if (wantsLogo && order.logoPath) {
-    centerImageUrl = absoluteAssetUrl(order.logoPath, siteUrl);
-  } else if (wantsPhoto && order.photoPath) {
-    centerImageUrl = absoluteAssetUrl(order.photoPath, siteUrl);
-  }
+  const centerPath = wantsLogo ? order.logoPath : wantsPhoto ? order.photoPath : null;
 
   // Default QR target: canonical card host. When ?code=… is supplied the
   // QR encodes the short-link URL (go.opsolid.de/<code>) instead, so each
@@ -127,23 +126,10 @@ export async function GET(
       : publicCardUrlFor(params.slug);
 
   try {
-    const { bytes, contentType } = await renderQr({
-      data,
-      preset,
-      primary,
-      accent,
-      format,
-      centerImageUrl,
-      size,
-    });
-    return new NextResponse(new Uint8Array(bytes), {
-      status: 200,
-      headers: {
-        "Content-Type": contentType,
-        // 5 min CDN, 1h SWR — a typical user shares the card a few times in
-        // quick succession; we want the second share to hit cache.
-        "Cache-Control": "no-store, max-age=0",
-      },
+    return await drawnOnce(req, ["qr", order.id, order.updatedAt, data, getPreset(preset), primary, accent, format, size, centerPath], async () => {
+      const centerImage = pictureDataUrl(await loadOwnPicture(centerPath, siteUrl));
+      const { bytes, contentType } = await renderQr({ data, preset, primary, accent, format, centerImage, size });
+      return new Response(new Uint8Array(bytes), { headers: { "Content-Type": contentType } });
     });
   } catch (err) {
     console.error("[qr] render failed:", err);

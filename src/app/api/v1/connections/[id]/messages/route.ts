@@ -29,6 +29,7 @@ import { errorJson, readJsonBody } from "@/lib/api/v1/errors";
 import { applyCors, corsPreflight } from "@/lib/api/v1/cors";
 import { rateLimit } from "@/lib/api/v1/rate-limit";
 import { notify } from "@/lib/push";
+import { canPublishCardPreview } from "@/lib/card-share-visibility";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -105,6 +106,8 @@ async function loadConnectionForUser(
         select: {
           id: true,
           slug: true,
+          status: true,
+          visibility: true,
           contactName: true,
           photoPath: true,
           cardData: true,
@@ -115,6 +118,8 @@ async function loadConnectionForUser(
         select: {
           id: true,
           slug: true,
+          status: true,
+          visibility: true,
           contactName: true,
           photoPath: true,
           cardData: true,
@@ -129,15 +134,16 @@ async function loadConnectionForUser(
   if (!isOwner && !isVisitor) return null;
 
   const otherCard = isOwner ? conn.visitorCard : conn.ownerCard;
-  const data = (otherCard.cardData ?? {}) as Record<string, unknown>;
+  const open = canPublishCardPreview(otherCard);
+  const data = (open && otherCard.cardData ? otherCard.cardData : {}) as Record<string, unknown>;
   const other: OtherParty = {
     cardId: otherCard.id,
     slug: otherCard.slug,
-    name: otherCard.contactName ?? null,
+    name: open ? otherCard.contactName ?? null : null,
     title: typeof data.title === "string" ? (data.title as string) : null,
     company:
       typeof data.company === "string" ? (data.company as string) : null,
-    photoPath: otherCard.photoPath ?? null,
+    photoPath: open ? otherCard.photoPath ?? null : null,
   };
 
   // The thread header surfaces an accept/decline affordance for the most

@@ -370,12 +370,12 @@ function UploadTile({
       <div className="min-w-0 flex-1">
         <p className="text-sm font-medium text-ink">{label}</p>
         <p className="truncate text-xs text-ink-300">
-          {current ? current.split("/").pop() : "JPG · PNG · SVG · max 2 MB"}
+          {current ? current.split("/").pop() : "JPG · PNG · WebP · max 5 MB"}
         </p>
       </div>
       <input
         type="file"
-        accept="image/jpeg,image/png,image/svg+xml"
+        accept="image/jpeg,image/png,image/webp"
         className="sr-only"
         onChange={(e) => {
           const f = e.target.files?.[0];

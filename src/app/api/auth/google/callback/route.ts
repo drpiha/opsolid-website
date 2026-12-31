@@ -1,7 +1,7 @@
 // GET /api/auth/google/callback?code=...&state=...
 //
 // Handles Google's OAuth2 redirect. Validates CSRF state, exchanges the code for
-// an id_token, extracts email + name, then finds or creates a User by email.
+// an id_token, extracts the email and signs in the account with that address. No account is created here.
 //
 // Account integrity rule (non-negotiable):
 //   - Same email → same User, regardless of whether they previously used a
@@ -19,6 +19,7 @@ import { signAccessToken } from "@/lib/auth/jwt";
 import { setRefreshCookie, serializeCookie } from "@/lib/auth/cookies";
 import { hashIp } from "@/lib/auth/ip-hash";
 import { clientIp } from "@/lib/auth/rate-limit";
+import { accountOrCardOwner } from "@/lib/auth/card-claim";
 import { verifyEmailOwnership, verifiedAuthenticationTime } from "@/lib/auth/email-verification";
 
 export const runtime = "nodejs";
@@ -127,7 +128,6 @@ export async function GET(req: NextRequest) {
   // Verify id_token via Google's tokeninfo endpoint — cryptographic signature
   // check + audience/expiry enforcement, not just base64 decode.
   let email: string;
-  let name: string | null;
   try {
     const verifyRes = await fetch(
       `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`,
@@ -137,7 +137,6 @@ export async function GET(req: NextRequest) {
     }
     const claims = (await verifyRes.json()) as {
       email?: string;
-      name?: string;
       email_verified?: string;
       aud?: string;
     };
@@ -145,24 +144,15 @@ export async function GET(req: NextRequest) {
     if (claims.aud !== clientId) throw new Error("token audience mismatch");
     if (claims.email_verified !== "true") throw new Error("email not verified");
     email = claims.email.trim().toLowerCase();
-    name = claims.name ?? null;
   } catch (err) {
     console.error("[google/callback] token verify error:", err);
     return errorRedirect(stateLocale, "oauth_token_decode");
   }
 
-  // Find or create user by email
-  let user = await prisma.user.findUnique({ where: { email } });
-  if (!user) {
-    user = await prisma.user.create({
-      data: {
-        email,
-        name,
-        emailVerifiedAt: new Date(),
-        locale: "de",
-      },
-    });
-  } else if (!user.emailVerifiedAt) {
+  // No new sign-ups: an account, or a card of one's own that has none yet.
+  let user = await accountOrCardOwner(prisma, email, stateLocale);
+  if (!user) return errorRedirect(stateLocale, "no_account");
+  if (!user.emailVerifiedAt) {
     const userId = user.id;
     user = await prisma.$transaction((tx) => verifyEmailOwnership(tx, userId));
   }

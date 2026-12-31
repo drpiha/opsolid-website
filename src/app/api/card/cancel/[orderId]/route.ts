@@ -15,6 +15,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { stripe } from "@/lib/stripe";
 import { EditTokenError, requireEditToken } from "@/lib/auth/edit-token";
+import { hitWindow } from "@/lib/auth/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -24,6 +25,14 @@ export async function POST(
 ) {
   try {
     const order = await requireEditToken(req, params.orderId);
+
+    const limit = hitWindow(`card-cancel::${order.id}`, 10, 60 * 60 * 1000);
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: "rate_limited" },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds ?? 60) } }
+      );
+    }
 
     const subRow = await prisma.subscription.findUnique({
       where: { orderId: order.id },

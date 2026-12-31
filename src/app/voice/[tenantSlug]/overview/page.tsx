@@ -7,6 +7,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { requireTenantPage } from "@/lib/voice/auth/tenant-page";
 import OverviewClient from "./OverviewClient";
 
 export const runtime = "nodejs";
@@ -22,6 +23,7 @@ export default async function OverviewPage({
   searchParams,
 }: PageProps) {
   const { tenantSlug } = await params;
+  await requireTenantPage(tenantSlug);
   const { token = "" } = await searchParams;
 
   const tenant = await prisma.voiceTenant.findUnique({

@@ -20,7 +20,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { OrderStatus } from "@/lib/validation";
+import { clientIp, hitWindow } from "@/lib/auth/rate-limit";
+import { canPublishCardPreview } from "@/lib/card-share-visibility";
+import { publicCardContentAccess } from "@/lib/cards/content-access";
+import { smallJson } from "@/lib/small-body";
 import { dispatchWebhook } from "@/lib/webhook";
 
 export const runtime = "nodejs";
@@ -36,28 +39,9 @@ const ExchangeInputSchema = z.object({
 // Per-pair rate limit. The exchange surface is naturally low-abuse (both ends
 // require a PUBLISHED card), but we still cap retries at 3/hour per
 // (owner, visitor) pair to absorb accidental double-clicks and bot scripting.
-// Stored in a process-local Map — fine for single-container deploys; revisit
-// if we move to multi-instance.
 const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000;
 const RATE_LIMIT_MAX = 3;
-const rateBucket = new Map<string, number[]>();
-
-function rateLimitKey(ownerSlug: string, visitorSlug: string): string {
-  return `${ownerSlug}::${visitorSlug}`;
-}
-
-function checkRateLimit(key: string): boolean {
-  const now = Date.now();
-  const bucket = rateBucket.get(key) ?? [];
-  const fresh = bucket.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
-  if (fresh.length >= RATE_LIMIT_MAX) {
-    rateBucket.set(key, fresh);
-    return false;
-  }
-  fresh.push(now);
-  rateBucket.set(key, fresh);
-  return true;
-}
+const IP_LIMIT_MAX = 20;
 
 export async function POST(
   req: Request,
@@ -65,10 +49,12 @@ export async function POST(
 ) {
   const ownerSlug = params.slug;
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
+  if (!hitWindow(`exchange::${clientIp(req)}`, IP_LIMIT_MAX, RATE_LIMIT_WINDOW_MS).ok) {
+    return NextResponse.json({ error: "Zu viele Anfragen." }, { status: 429 });
+  }
+
+  const body = await smallJson(req);
+  if (body === null) {
     return NextResponse.json({ error: "Ungültige Anfrage." }, { status: 400 });
   }
   const parsed = ExchangeInputSchema.safeParse(body);
@@ -83,17 +69,18 @@ export async function POST(
 
   const owner = await prisma.cardOrder.findUnique({
     where: { slug: ownerSlug },
-    select: { id: true, status: true },
+    select: { id: true, slug: true, status: true, visibility: true, cardData: true },
   });
-  if (!owner || owner.status !== OrderStatus.PUBLISHED) {
+  if (!owner || publicCardContentAccess(owner, { cookieHeader: req.headers.get("cookie") }) !== "allowed") {
     return NextResponse.json({ error: "Karte nicht gefunden." }, { status: 404 });
   }
 
   const visitor = await prisma.cardOrder.findUnique({
     where: { slug: visitorSlug },
-    select: { id: true, status: true },
+    select: { id: true, slug: true, status: true, visibility: true, cardData: true },
   });
-  if (!visitor || visitor.status !== OrderStatus.PUBLISHED) {
+  // Nobody proves here that this card is theirs, so it has to be one that everybody can open anyway.
+  if (!visitor || !canPublishCardPreview(visitor)) {
     return NextResponse.json({ error: "Karte nicht gefunden." }, { status: 404 });
   }
 
@@ -106,7 +93,7 @@ export async function POST(
 
   // Rate limit AFTER lookups so 429 doesn't leak slug existence; both cards
   // are confirmed PUBLISHED at this point so the limit is purely abuse control.
-  if (!checkRateLimit(rateLimitKey(ownerSlug, visitorSlug))) {
+  if (!hitWindow(`exchange::${ownerSlug}::${visitorSlug}`, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS).ok) {
     return NextResponse.json({ error: "Zu viele Anfragen." }, { status: 429 });
   }
 

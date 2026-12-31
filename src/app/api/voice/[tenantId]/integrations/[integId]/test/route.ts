@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
+import { postPublic } from "@/lib/post-public";
 import { prisma } from "@/lib/prisma";
 import {
   requireTenantToken,
@@ -173,62 +174,13 @@ async function testCustomWebhook(
 ): Promise<{ ok: boolean; message: string }> {
   const url = typeof config?.url === "string" ? config.url : null;
   if (!url) return { ok: false, message: "Webhook URL missing in config" };
-  let parsed: URL;
   try {
-    parsed = new URL(url);
+    const body = JSON.stringify({ test: true, timestamp: new Date().toISOString() });
+    const status = await postPublic(url, { "content-type": "application/json", "x-voice-test": "1" }, body, TEST_TIMEOUT_MS);
+    return status < 200 || status > 299
+      ? { ok: false, message: `Webhook responded ${status}` }
+      : { ok: true, message: `Webhook accepted test (HTTP ${status})` };
   } catch {
-    return { ok: false, message: "Webhook URL is malformed" };
-  }
-  if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
-    return { ok: false, message: "Webhook URL must be http(s)" };
-  }
-  // Minimal SSRF mitigation — refuse private/loopback hosts in production.
-  // Operators who need on-prem endpoints should run a tunnel / public proxy.
-  if (process.env.NODE_ENV === "production") {
-    const host = parsed.hostname;
-    if (
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "0.0.0.0" ||
-      host === "::1" ||
-      host.endsWith(".internal") ||
-      host.endsWith(".local") ||
-      /^10\./.test(host) ||
-      /^192\.168\./.test(host) ||
-      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
-    ) {
-      return {
-        ok: false,
-        message: "Webhook URL must be a public host in production",
-      };
-    }
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), TEST_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      signal: controller.signal,
-      headers: {
-        "content-type": "application/json",
-        "x-voice-test": "1",
-      },
-      body: JSON.stringify({ test: true, timestamp: new Date().toISOString() }),
-    });
-    if (!res.ok) {
-      return { ok: false, message: `Webhook responded ${res.status}` };
-    }
-    return { ok: true, message: `Webhook accepted test (HTTP ${res.status})` };
-  } catch (err) {
-    return {
-      ok: false,
-      message:
-        err instanceof Error
-          ? `Webhook unreachable: ${err.message}`
-          : "Webhook unreachable",
-    };
-  } finally {
-    clearTimeout(timer);
+    return { ok: false, message: "Webhook unreachable, or not a public https address" };
   }
 }

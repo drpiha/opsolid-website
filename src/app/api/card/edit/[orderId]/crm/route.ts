@@ -12,6 +12,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { EditTokenError, requireEditToken } from "@/lib/auth/edit-token";
+import { canPublishCardPreview } from "@/lib/card-share-visibility";
 
 export const runtime = "nodejs";
 
@@ -99,6 +100,8 @@ export async function GET(
           visitorCard: {
             select: {
               slug: true,
+              status: true,
+              visibility: true,
               cardData: true,
             },
           },
@@ -107,7 +110,8 @@ export async function GET(
     ]);
 
     const connectionsRaw = connections.map((c) => {
-      const data = c.visitorCard.cardData as { name?: string; email?: string; phone?: string; company?: string } | null;
+      // A card that nobody can open, because it is private, locked or gone, is listed by its short name only.
+      const data = (canPublishCardPreview(c.visitorCard) ? c.visitorCard.cardData : null) as { name?: string; email?: string; phone?: string; company?: string } | null;
       return {
         id: c.id,
         visitorSlug: c.visitorCard.slug,

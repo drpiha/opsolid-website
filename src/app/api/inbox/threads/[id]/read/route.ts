@@ -4,7 +4,8 @@
 // =============================================================================
 
 import { NextResponse } from "next/server";
-import { AuthError, requireUser } from "@/lib/auth/require-user";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { AuthError } from "@/lib/auth/require-user";
 import { markThreadRead } from "@/lib/inbox/repository";
 
 export const runtime = "nodejs";
@@ -15,7 +16,7 @@ export async function POST(
 ) {
   let user;
   try {
-    user = await requireUser(req);
+    user = await requireAdmin(req);
   } catch (err) {
     if (err instanceof AuthError) return err.toResponse();
     throw err;

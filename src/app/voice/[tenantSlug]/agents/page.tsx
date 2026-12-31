@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { ArrowRight, Bot, Plus } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { requireTenantPage } from "@/lib/voice/auth/tenant-page";
 import PageHeader from "@/components/voice/dashboard/PageHeader";
 import VoiceStatusBadge from "@/components/voice/dashboard/VoiceStatusBadge";
 import {
@@ -24,6 +25,7 @@ interface PageProps {
 
 export default async function AgentsPage({ params, searchParams }: PageProps) {
   const { tenantSlug } = await params;
+  await requireTenantPage(tenantSlug);
   const { token = "" } = await searchParams;
 
   const tenant = await prisma.voiceTenant.findUnique({

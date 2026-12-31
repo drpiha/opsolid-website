@@ -21,10 +21,6 @@ interface PublishSectionProps extends SectionToggle {
   /** Phase 8.1 — discovery / visibility fields */
   visibility: "public" | "unlisted" | "private";
   onVisibilityChange: (v: "public" | "unlisted" | "private") => void;
-  openToNetworking: boolean;
-  onOpenToNetworkingChange: (v: boolean) => void;
-  acceptingClients: boolean;
-  onAcceptingClientsChange: (v: boolean) => void;
   /** Slug rename — moved here from the top-of-page block (Goal B2) */
   currentSlug: string | null;
   editableSlug: string;
@@ -44,10 +40,6 @@ export default function PublishSection({
   toggleSection,
   visibility,
   onVisibilityChange,
-  openToNetworking,
-  onOpenToNetworkingChange,
-  acceptingClients,
-  onAcceptingClientsChange,
   currentSlug,
   editableSlug,
   onEditableSlugChange,
@@ -70,18 +62,18 @@ export default function PublishSection({
       value: "public",
       label: { de: "Öffentlich", en: "Public", tr: "Herkese Açık" },
       desc: {
-        de: "In der Suche sichtbar",
-        en: "Visible in discovery",
-        tr: "Arama'da görünür",
+        de: "Auch über Suchmaschinen auffindbar",
+        en: "Can also be found through search engines",
+        tr: "Arama motorlarında da bulunabilir",
       },
     },
     {
       value: "unlisted",
       label: { de: "Nur per Link", en: "Unlisted", tr: "Yalnızca Linkle" },
       desc: {
-        de: "Nur mit direktem Link erreichbar",
-        en: "Only accessible via direct link",
-        tr: "Sadece direkt linkle erişilebilir",
+        de: "Für alle, die den Link haben; nicht für Suchmaschinen",
+        en: "For everyone who has the link; not for search engines",
+        tr: "Linki olan herkese açık; arama motorlarına kapalı",
       },
     },
     {
@@ -218,43 +210,6 @@ export default function PublishSection({
             </label>
           ))}
         </fieldset>
-
-        {/* ── Phase 8.1 — Networking flags ── */}
-        <div className="flex flex-col gap-2">
-          <p className="text-sm font-medium text-ink">
-            {loc === "de" ? "Vernetzung" : loc === "tr" ? "Ağ Kurma" : "Networking"}
-          </p>
-          <label className="flex items-center gap-3 rounded-lg border border-line bg-bg-1 px-3 py-2.5 cursor-pointer transition-colors hover:border-copper-500/50">
-            <input
-              type="checkbox"
-              checked={openToNetworking}
-              onChange={(e) => onOpenToNetworkingChange(e.target.checked)}
-              className="accent-copper-500"
-            />
-            <span className="text-sm text-ink">
-              {loc === "de"
-                ? "Offen für Networking"
-                : loc === "tr"
-                ? "Networking'e açığım"
-                : "Open to networking"}
-            </span>
-          </label>
-          <label className="flex items-center gap-3 rounded-lg border border-line bg-bg-1 px-3 py-2.5 cursor-pointer transition-colors hover:border-copper-500/50">
-            <input
-              type="checkbox"
-              checked={acceptingClients}
-              onChange={(e) => onAcceptingClientsChange(e.target.checked)}
-              className="accent-copper-500"
-            />
-            <span className="text-sm text-ink">
-              {loc === "de"
-                ? "Nehme neue Kunden an"
-                : loc === "tr"
-                ? "Yeni müşteri kabul ediyorum"
-                : "Accepting new clients"}
-            </span>
-          </label>
-        </div>
 
       </div>{/* end collapsible: publish */}
     </section>

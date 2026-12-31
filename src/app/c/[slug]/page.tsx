@@ -21,7 +21,10 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { cookies, headers } from "next/headers";
 import type { Metadata } from "next";
 import { prisma } from "@/lib/prisma";
-import { canPublishCardPreview } from "@/lib/card-share-visibility";
+import { canPublishCardPreview, mayBeIndexed } from "@/lib/card-share-visibility";
+import { cardDataForVisitors } from "@/lib/cards/for-visitors";
+import { isRetiredSample } from "@/lib/cards/retired-samples";
+import { visitSource } from "@/lib/cards/visit-source";
 import { CardDataSchema } from "@/lib/validation";
 import { SmartCard } from "@/components/cards/smart/SmartCard";
 import { WalletButtons } from "@/components/cards/smart/WalletButtons";
@@ -76,11 +79,12 @@ async function findRenamedSlug(oldSlug: string): Promise<string | null> {
   const order = await prisma.cardOrder.findFirst({
     where: {
       status: "PUBLISHED",
+      visibility: { not: "private" },
       slugHistory: { has: oldSlug },
     },
     select: { slug: true },
   });
-  return order?.slug ?? null;
+  return order?.slug && !isRetiredSample(order.slug) ? order.slug : null;
 }
 
 /**
@@ -195,7 +199,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       card: "summary_large_image",
       images: twitterImages,
     },
-    robots: { index: true, follow: true },
+    robots: { index: mayBeIndexed(order), follow: true },
   };
 }
 
@@ -236,7 +240,7 @@ export default async function CardPage({ params, searchParams }: PageProps) {
     notFound();
   }
 
-  const source = readSourceFromSearchParams(sp);
+  const source = readSourceFromSearchParams(sp); // counted below, not shown
 
   // -------------------------------------------------------------------------
   // M5 — password-protected card gate.
@@ -246,7 +250,6 @@ export default async function CardPage({ params, searchParams }: PageProps) {
   // bypass uses the existing editToken constant-time check to avoid leaking
   // hash existence on a wrong owner token.
   // -------------------------------------------------------------------------
-  const cardDataRaw = parsed.data as Record<string, unknown>;
   const passwordHash = cardPasswordHash(parsed.data);
 
   if (passwordHash) {
@@ -289,11 +292,8 @@ export default async function CardPage({ params, searchParams }: PageProps) {
     }
   }
 
-  // Strip the password hash from the data passed to the renderer — it must
-  // never reach the browser bundle.
-  if ("password" in cardDataRaw) {
-    delete (cardDataRaw as Record<string, unknown>).password;
-  }
+  // The templates run in the browser and are handed the whole card, so it is trimmed before that.
+  parsed.data = cardDataForVisitors(parsed.data);
 
   // Fire-and-forget view tracking. We deliberately await on a Promise.race
   // so a slow DB write can't block the page render — the render proceeds
@@ -371,54 +371,6 @@ export default async function CardPage({ params, searchParams }: PageProps) {
         entry.key
       )
     : false;
-
-  // Sprint 6 — `?preview=1` mode lets the mobile edit screen render an unsaved
-  // configuration without a DB write. Each design knob is read from
-  // searchParams and, if present, overrides the persisted value before the
-  // template renders. No auth gate (the preview overlay is signed-in-only on
-  // the mobile side, and the underlying card must already be public for the
-  // page to render at all).
-  const isPreview = sp.preview === "1" || sp.preview === "true";
-  const previewParam = (key: string): string | undefined => {
-    const v = sp[key];
-    if (typeof v === "string" && v.trim().length > 0) return v;
-    return undefined;
-  };
-  const overrideLayout = isPreview ? previewParam("layout") : undefined;
-  const overrideTheme = isPreview ? previewParam("theme") : undefined;
-  const overrideQr = isPreview ? previewParam("qr") : undefined;
-  const overridePrimary = isPreview ? previewParam("primary") : undefined;
-  const overrideAccent = isPreview ? previewParam("accent") : undefined;
-  // Text-field overrides — allow the mobile live-preview to reflect unsaved
-  // name/title/company/bio changes without a server round-trip. Only applied
-  // when ?preview=1 is set so the public render path is not affected.
-  const overrideName = isPreview ? previewParam("name") : undefined;
-  const overrideTitle = isPreview ? previewParam("title") : undefined;
-  const overrideCompany = isPreview ? previewParam("company") : undefined;
-  const overrideBio = isPreview ? previewParam("bio") : undefined;
-
-  const effectivePrimaryHex = overridePrimary ?? order.brandPrimaryHex;
-  const effectiveAccentHex = overrideAccent ?? order.brandAccentHex;
-
-  // Templates read themeKey/layoutKey/name/title/company/bio off cardData.
-  // Build a shallow override object so any combination of design + text
-  // overrides flows through without disturbing the parsed schema.
-  const hasAnyOverride =
-    overrideTheme || overrideLayout ||
-    overrideName || overrideTitle || overrideCompany || overrideBio;
-  const renderedCardData = hasAnyOverride
-    ? {
-        ...parsed.data,
-        ...(overrideTheme   ? { themeKey:  overrideTheme }   : {}),
-        ...(overrideLayout  ? { layoutKey: overrideLayout }  : {}),
-        ...(overrideName    ? { name:      overrideName }    : {}),
-        ...(overrideTitle   ? { title:     overrideTitle }   : {}),
-        ...(overrideCompany ? { company:   overrideCompany } : {}),
-        ...(overrideBio     ? { bio:       overrideBio }     : {}),
-      }
-    : parsed.data;
-  // Avoid an unused-var warning when qr override is absent.
-  void overrideQr;
 
   // TipJarBlock gate — computed server-side so the client component doesn't
   // need to call /api/auth/me. The tip API route enforces Pro independently.
@@ -499,13 +451,13 @@ export default async function CardPage({ params, searchParams }: PageProps) {
           <StatusBanner
             text={parsed.data.statusBanner.text}
             tone={parsed.data.statusBanner.tone}
-            accentHex={effectiveAccentHex}
+            accentHex={order.brandAccentHex}
           />
         ) : parsed.data.statusMessage?.text?.trim() ? (
           <StatusBanner
             text={parsed.data.statusMessage.text}
             tone={parsed.data.statusMessage.tone}
-            accentHex={effectiveAccentHex}
+            accentHex={order.brandAccentHex}
           />
         ) : null}
         <div
@@ -523,20 +475,20 @@ export default async function CardPage({ params, searchParams }: PageProps) {
             entryKey={entry?.key ?? null}
             logoPath={order.logoPath}
             tone={isDarkTemplate ? "dark" : "light"}
-            primaryHex={effectivePrimaryHex}
-            accentHex={effectiveAccentHex}
+            primaryHex={order.brandPrimaryHex}
+            accentHex={order.brandAccentHex}
             locale={localeKey}
             slug={slug}
             ownerIsPro={ownerIsPro}
           >
             <Template
               slug={slug}
-              cardData={renderedCardData}
+              cardData={parsed.data}
               photoPath={order.photoPath}
               logoPath={order.logoPath}
-              brandPrimaryHex={effectivePrimaryHex}
-              brandAccentHex={effectiveAccentHex}
-              source={source}
+              brandPrimaryHex={order.brandPrimaryHex}
+              brandAccentHex={order.brandAccentHex}
+              source={await visitSource(order.id, sp.link)}
               siteUrl={siteUrl}
               locale={localeKey}
               walletSlot={<WalletButtons slug={slug} />}
@@ -559,22 +511,19 @@ export default async function CardPage({ params, searchParams }: PageProps) {
         {/* Bottom-right QR — kept for everyone: a recipient can scan it to open
             or save the card on another device, and the QR dialog itself offers
             copy-link / share / download. The separate bottom-left share FAB was
-            removed (redundant). Hidden only in mobile live-preview (?preview=1). */}
-        {!isPreview && (
-          <QRFlipOverlay
-            slug={slug}
-            publicUrl={publicUrl}
-            shareTitle={shareTitle}
-            accentHex={effectiveAccentHex ?? undefined}
-            labels={qrLabels}
-          />
-        )}
+            removed (redundant). */}
+        <QRFlipOverlay
+          slug={slug}
+          publicUrl={publicUrl}
+          shareTitle={shareTitle}
+          accentHex={order.brandAccentHex ?? undefined}
+          labels={qrLabels}
+        />
         {/* M3 — viral loop hook for unauthenticated visitors. Self-hides
-            for owners (handled by `isOwner` short-circuit), visitors who
+            for owners (handled by `isOwner` short-circuit) and visitors who
             already have a Verso session (the component pings /api/auth/me
-            on mount), AND the live-preview WebView (?preview=1) which has no
-            auth cookie and would otherwise overlay the preview pane. */}
-        {!isOwner && !isPreview && (
+            on mount). */}
+        {!isOwner && (
           <CreateYoursBanner slug={slug} locale={localeKey} />
         )}
       </main>

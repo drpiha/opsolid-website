@@ -47,6 +47,7 @@ function harness(order = base, { cookie = '', env = { JWT_SECRET: secret, NODE_E
       '@/components/cards/templates/v2/registry': { getTemplateEntry: () => { throw new Error('synthetic-after-access-gate'); } },
       '@/lib/auth/pro': { isPro: () => false },
       '@/content': { contents: {} },
+      '@/config/retired-sample-cards.json': require('../../src/config/retired-sample-cards.json'),
     };
     const requireSafe = (id) => {
       if (id in mocks) return mocks[id];
@@ -58,7 +59,7 @@ function harness(order = base, { cookie = '', env = { JWT_SECRET: secret, NODE_E
       throw new Error(`Unstubbed dependency: ${id}`);
     };
     new vm.Script(compiled, { filename }).runInNewContext({ module, exports: module.exports, require: requireSafe,
-      Response, Request, Headers, Buffer, URL, Date, process: { env }, console: { error() {}, warn() {} } });
+      Response, Request, Headers, Buffer, TextDecoder, URL, Date, process: { env }, console: { error() {}, warn() {} } });
     return module.exports;
   }
   return { load, passwordChecks: () => passwordChecks };

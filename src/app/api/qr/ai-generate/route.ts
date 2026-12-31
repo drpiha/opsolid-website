@@ -19,6 +19,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { smallJson } from "@/lib/small-body";
 import { OrderStatus, BillingMode } from "@/lib/validation";
 import { generateAiArtQr, type AiArtStyle } from "@/lib/qr/ai-art";
 import { putAsset } from "@/lib/storage";
@@ -60,10 +61,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Missing edit token" }, { status: 401 });
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
+  const body = await smallJson(req);
+  if (body === null) {
     return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
   }
   const parsed = BodySchema.safeParse(body);

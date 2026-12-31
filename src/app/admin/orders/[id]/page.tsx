@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { formatEuro, getTemplateById } from "@/config/card-templates";
 import { CardDataSchema } from "@/lib/validation";
+import { isUsableAddress } from "@/lib/cards/addresses";
 import { PublishAction } from "./PublishAction";
 import { LinksPanel } from "./LinksPanel";
 import { SectorPanel } from "./SectorPanel";
@@ -261,7 +262,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
               <div>
                 <p className="text-eyebrow uppercase text-ink/50">Files</p>
                 <div className="mt-1 flex flex-col gap-1 text-xs">
-                  {order.photoPath ? (
+                  {order.photoPath && isUsableAddress(order.photoPath) ? (
                     <a
                       href={order.photoPath}
                       target="_blank"
@@ -273,7 +274,7 @@ export default async function OrderDetailPage({ params, searchParams }: PageProp
                   ) : (
                     <span className="text-ink/40">no photo</span>
                   )}
-                  {order.logoPath ? (
+                  {order.logoPath && isUsableAddress(order.logoPath) ? (
                     <a
                       href={order.logoPath}
                       target="_blank"

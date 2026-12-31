@@ -13,8 +13,8 @@ import { LOCALES } from "@/lib/i18n";
 // App routes live under /:locale/… (e.g. /de/card/edit/<id>?t=<token>), so each
 // is listed with every app locale prefix as well as bare: the marketing pages of
 // es/it/fr/ar answer 301, but their app surfaces (card editor, dashboard, login)
-// still answer 200. No trailing slash on dashboard/onboarding so their index pages match too.
-const LOCALIZED_PRIVATE_PATHS = ["/card/edit/", "/card/manage/", "/onboarding", "/dashboard", "/login", "/magic-link"];
+// still answer 200. No trailing slash on dashboard so its index page matches too.
+const LOCALIZED_PRIVATE_PATHS = ["/card/edit/", "/card/manage/", "/dashboard", "/login", "/magic-link"];
 const PRIVATE_PATHS = [
   "/api/",
   "/admin/",

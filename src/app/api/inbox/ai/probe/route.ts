@@ -20,7 +20,8 @@
 // =============================================================================
 
 import { NextResponse } from "next/server";
-import { AuthError, requireUser } from "@/lib/auth/require-user";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { AuthError } from "@/lib/auth/require-user";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -148,7 +149,7 @@ async function probeAnthropic(): Promise<ProviderStatus> {
 
 export async function GET(req: Request) {
   try {
-    await requireUser(req);
+    await requireAdmin(req);
   } catch (err) {
     if (err instanceof AuthError) return err.toResponse();
     throw err;

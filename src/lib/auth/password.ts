@@ -12,10 +12,9 @@
 // memory per hash (matching the previous argon2 cost), heavy enough to make
 // GPU cracking of a leaked hash expensive, cheap enough for login latency.
 //
-// The stored hash is self-describing: "scrypt$N$r$p$saltB64$hashB64", so
-// verifyPassword reads the parameters from the value itself and the cost can be
-// raised later without invalidating older hashes. There were no existing
-// password hashes when this landed, so no migration was needed.
+// The stored hash names its parameters: "scrypt$N$r$p$saltB64$hashB64".
+// verifyPassword takes those of PARAMS only. Whoever raises the cost later adds
+// the former parameters there, so that older hashes stay valid.
 // =============================================================================
 
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
@@ -36,11 +35,11 @@ const SALT_BYTES = 16;
 // ceiling comfortably above the ~64 MiB the chosen params actually need.
 const MAXMEM = 160 * 1024 * 1024;
 
-/**
- * Hash a plaintext password with scrypt. Returns a self-describing string
- * ("scrypt$N$r$p$saltB64$hashB64") containing the parameters, salt and digest,
- * so verifyPassword needs nothing else and cost can be tuned over time.
- */
+const derive = (plain: string, salt: Buffer) => scrypt(plain, salt, KEYLEN, { ...PARAMS, maxmem: MAXMEM });
+
+const PREFIX = ["scrypt", PARAMS.N, PARAMS.r, PARAMS.p, ""].join("$");
+
+/** Hash a plaintext password with scrypt: "scrypt$N$r$p$saltB64$hashB64". */
 export async function hashPassword(plain: string): Promise<string> {
   if (typeof plain !== "string" || plain.length === 0) {
     throw new Error("hashPassword: plaintext is empty");
@@ -50,26 +49,14 @@ export async function hashPassword(plain: string): Promise<string> {
     throw new Error("hashPassword: input too long");
   }
   const salt = randomBytes(SALT_BYTES);
-  const derived = await scrypt(plain, salt, KEYLEN, {
-    N: PARAMS.N,
-    r: PARAMS.r,
-    p: PARAMS.p,
-    maxmem: MAXMEM,
-  });
-  return [
-    "scrypt",
-    PARAMS.N,
-    PARAMS.r,
-    PARAMS.p,
-    salt.toString("base64"),
-    derived.toString("base64"),
-  ].join("$");
+  const derived = await derive(plain, salt);
+  return `${PREFIX}${salt.toString("base64")}$${derived.toString("base64")}`;
 }
 
 /**
  * Verify a plaintext password against a stored hash. Returns false (never
- * throws) for malformed/non-scrypt hashes so the caller can give a generic
- * "invalid credentials" response without leaking which field was bad.
+ * throws) for anything hashPassword has not written, so the caller can give a
+ * generic "invalid credentials" response without leaking which field was bad.
  * Comparison is constant-time.
  */
 export async function verifyPassword(
@@ -80,36 +67,13 @@ export async function verifyPassword(
     typeof plain !== "string" ||
     typeof hash !== "string" ||
     plain.length === 0 ||
-    hash.length === 0
+    !hash.startsWith(PREFIX)
   ) {
     return false;
   }
+  const [salt, expected] = hash.slice(PREFIX.length).split("$").map((part) => Buffer.from(part, "base64"));
   try {
-    const parts = hash.split("$");
-    if (parts.length !== 6 || parts[0] !== "scrypt") return false;
-    const N = Number(parts[1]);
-    const r = Number(parts[2]);
-    const p = Number(parts[3]);
-    const salt = Buffer.from(parts[4], "base64");
-    const expected = Buffer.from(parts[5], "base64");
-    if (
-      !Number.isInteger(N) ||
-      !Number.isInteger(r) ||
-      !Number.isInteger(p) ||
-      salt.length === 0 ||
-      expected.length === 0
-    ) {
-      return false;
-    }
-    const derived = await scrypt(plain, salt, expected.length, {
-      N,
-      r,
-      p,
-      maxmem: Math.max(MAXMEM, 256 * N * r),
-    });
-    return (
-      derived.length === expected.length && timingSafeEqual(derived, expected)
-    );
+    return timingSafeEqual(await derive(plain, salt), expected);
   } catch {
     return false;
   }

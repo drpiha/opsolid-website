@@ -102,8 +102,8 @@ function pickEmbeds(v: unknown): EmbedItem[] {
     if (!url) continue;
     if (!kind || !HOST_VALIDATORS[kind]) continue;
     try {
-      const host = new URL(url).hostname.toLowerCase();
-      if (!HOST_VALIDATORS[kind].test(host)) continue;
+      const { hostname, protocol } = new URL(url);
+      if (!/^https?:$/.test(protocol) || !HOST_VALIDATORS[kind].test(hostname)) continue;
     } catch {
       continue;
     }
@@ -168,7 +168,7 @@ function buildEmbedSrc(item: EmbedItem): string | null {
       }
       case "calendly": {
         // Calendly serves both the visitor page and the embed at the same URL.
-        return item.url;
+        return `https://${u.hostname}${u.pathname}${u.search}`;
       }
     }
   } catch {

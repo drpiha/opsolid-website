@@ -44,6 +44,7 @@ export async function GET(
       customDomain: raw,
       customDomainVerified: true,
       status: "PUBLISHED",
+      visibility: { not: "private" },
     },
     select: { slug: true },
   });

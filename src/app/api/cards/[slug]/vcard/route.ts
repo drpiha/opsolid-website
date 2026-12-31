@@ -16,12 +16,11 @@ import { prisma } from "@/lib/prisma";
 import { CardDataSchema } from "@/lib/validation";
 import { buildVCard, buildVCard3, vcardFilename } from "@/lib/vcard";
 import { absoluteAssetUrl } from "@/lib/storage";
+import { loadOwnPicture } from "@/lib/own-picture";
 import { getSiteUrl } from "@/lib/stripe";
 import { publicCardContentAccess, publicCardContentCacheControl } from "@/lib/cards/content-access";
-import {
-  readSourceFromSearchParams,
-  describeSource,
-} from "@/components/cards/smart/SmartCardSource";
+import { visitSource } from "@/lib/cards/visit-source";
+import { describeSource } from "@/components/cards/smart/SmartCardSource";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -51,8 +50,7 @@ export async function GET(
   const cardData = parsed.data;
 
   const url = new URL(req.url);
-  const source = readSourceFromSearchParams(url.searchParams);
-  const sourceLabel = describeSource(source);
+  const sourceLabel = describeSource(await visitSource(order.id, url.searchParams.get("link")));
 
   const siteUrl = getSiteUrl();
   const cardPageUrl = `${siteUrl}/c/${params.slug}`;
@@ -60,31 +58,10 @@ export async function GET(
     ? absoluteAssetUrl(order.photoPath, siteUrl)
     : undefined;
 
-  // Best-effort inline embed — fetch the photo, base64-encode if small enough.
-  // Failures fall back to URL reference (most clients still render fine).
-  let photoBytes: { mime: string; base64: string } | undefined;
-  if (photoUrl) {
-    try {
-      const res = await fetch(photoUrl, {
-        // No need for the next/image cache layer here — vCard generation is
-        // user-triggered and infrequent.
-        cache: "no-store",
-      });
-      if (res.ok) {
-        const buf = Buffer.from(await res.arrayBuffer());
-        if (buf.byteLength <= INLINE_PHOTO_LIMIT) {
-          const mime = res.headers.get("content-type") ?? "image/jpeg";
-          photoBytes = {
-            mime: mime.split(";")[0]!.trim(),
-            base64: buf.toString("base64"),
-          };
-        }
-      }
-    } catch (err) {
-      // Non-fatal: we'll fall back to a URL reference below.
-      console.warn("[vcard] photo fetch failed:", err);
-    }
-  }
+  // An uploaded photo is written into the file when it is small enough. Every other photo stays an address in it, which
+  // the visitor's contacts app opens or leaves out.
+  const photo = await loadOwnPicture(order.photoPath, siteUrl, INLINE_PHOTO_LIMIT);
+  const photoBytes = photo ? { mime: photo.mime, base64: photo.bytes.toString("base64") } : undefined;
 
   // A3 — ?v=3 requests vCard 3.0 for Android compatibility. SmartCard appends
   // this when isAndroidUA() is true. All other clients get 4.0 (default).

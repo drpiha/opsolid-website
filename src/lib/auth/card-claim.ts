@@ -1,4 +1,5 @@
-import type { PrismaClient } from "@/generated/prisma";
+import type { PrismaClient, User } from "@/generated/prisma";
+import { isRetiredSample } from "@/lib/cards/retired-samples";
 
 export const CARD_CLAIM_FORBIDDEN = { error: "claim_not_available" } as const;
 
@@ -50,6 +51,25 @@ export async function findClaimableLegacyCards(
     ORDER BY created_at DESC, id DESC
     LIMIT 100
   `;
+}
+
+/**
+ * The account of an address. Somebody whose card was made here without an account gets one for the address the card
+ * stands under, to sign in and take the card over. This is the only place that makes an account: for any other address
+ * the answer is null.
+ */
+export async function accountOrCardOwner(
+  store: Pick<PrismaClient, "user" | "$queryRaw">,
+  email: string,
+  locale = "de",
+): Promise<User | null> {
+  const user = await store.user.findUnique({ where: { email } });
+  if (user) return user;
+  const cards = await store.$queryRaw<{ slug: string | null }[]>`
+    SELECT slug FROM card_orders WHERE user_id IS NULL AND lower(btrim(contact_email)) = ${email} LIMIT 100
+  `;
+  if (!cards.some((card) => !isRetiredSample(card.slug))) return null;
+  return store.user.upsert({ where: { email }, update: {}, create: { email, locale } });
 }
 
 export function legacyCardClaimDecision(

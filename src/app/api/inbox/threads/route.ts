@@ -10,7 +10,8 @@
 // =============================================================================
 
 import { NextResponse } from "next/server";
-import { AuthError, requireUser } from "@/lib/auth/require-user";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { AuthError } from "@/lib/auth/require-user";
 import { listThreads } from "@/lib/inbox/repository";
 import type { ChannelType, ThreadStatus } from "@/lib/inbox/types";
 
@@ -38,7 +39,7 @@ const VALID_CHANNEL = new Set([
 export async function GET(req: Request) {
   let user;
   try {
-    user = await requireUser(req);
+    user = await requireAdmin(req);
   } catch (err) {
     if (err instanceof AuthError) return err.toResponse();
     throw err;

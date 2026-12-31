@@ -106,6 +106,8 @@ export async function GET(
     // cache is safe; if a customer re-uploads, they get a new URL.
     "Cache-Control": "public, max-age=86400, immutable",
     "X-Content-Type-Options": "nosniff",
+    // A drawing (SVG) is shown as a picture only.
+    ...(ext === "svg" ? { "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox" } : {}),
   };
 
   // Video needs byte-range support so the <video> element can seek and so

@@ -813,6 +813,7 @@ export const content = {
         saving: "Saving …",
         savedSuccess: "Saved.",
         savedError: "Couldn't save your changes. Please try again.",
+        savedTooOften: "Too many changes in a short time. Please save again later.",
         shareHeading: "Share your card",
         shareBody:
           "Download a 1200×630 image of your card to post on LinkedIn, Instagram or include in a signature.",
@@ -1760,18 +1761,6 @@ export const content = {
   },
 
   auth: {
-    signup: {
-      title: "Create your account",
-      subtitle: "Create your free account with an email sign-in link or Google. No password needed.",
-      emailLabel: "Email address",
-      nameLabel: "Name (optional)",
-      passwordLabel: "Password",
-      magicLinkCta: "Send magic link",
-      passwordCta: "or continue with password",
-      alreadyHaveAccount: "Already have an account?",
-      signInLink: "Sign in",
-      expandPassword: "+ add password",
-    },
     login: {
       title: "Welcome back",
       subtitle: "Sign in to manage your digital business cards.",
@@ -1780,15 +1769,16 @@ export const content = {
       magicLinkCta: "Send magic link",
       passwordCta: "Use an existing verified account password",
       legacyPasswordHelp: "Passwords remain available for accounts whose email was already verified. If you created a password before verifying your email, use the email sign-in link or Google. Your earlier password is removed when your email is first verified.",
-      dontHaveAccount: "Don't have an account?",
-      signUpLink: "Create one",
+      newCards: "New cards are made in the app.",
+      newCardsLink: "See OpSo",
       expandPassword: "+ use password",
       orDivider: "or",
       googleCta: "Continue with Google",
     },
     magicLink: {
       title: "Check your inbox",
-      subtitle: "We sent a sign-in link to",
+      subtitle: "If this address has an account or a card, a sign-in link is on its way to",
+      limit: "At most five links an hour go to one address.",
       resendCta: "Resend link",
       sentToEmail: "Link sent to",
       resendCooldown: "Resend available in",
@@ -1797,13 +1787,10 @@ export const content = {
     },
     errors: {
       invalid_email: "Please enter a valid email address.",
-      weak_password: "Password must be at least 12 characters with at least one letter and one number.",
-      email_in_use: "This email is already registered. Try signing in.",
+      no_account: "There is no account for this email address.",
       invalid_credentials: "Invalid email or password.",
       rate_limited: "Too many requests - please wait a few minutes and try again.",
       generic: "Something went wrong. Please try again.",
-      invalid_input: "Please check your input and try again.",
-      email_unavailable: "This email cannot be used to sign up.",
     },
   },
 

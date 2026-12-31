@@ -11,25 +11,14 @@
 //
 // Defence has two stages:
 //
-//   1. STATIC validation at registration time (POST /api/admin/cards/.../webhooks)
+//   1. validateWebhookUrl(): at registration (POST /api/admin/cards/.../webhooks) and again before each delivery.
 //      - Accepts only http: / https: URLs.
 //      - Resolves the host via DNS and rejects if ANY returned address is
 //        loopback, private (RFC1918), link-local (including the AWS / cloud
-//        metadata range 169.254.0.0/16), or IPv6 equivalents (::1, fc00::/7,
-//        fe80::/10, ::ffff:<v4>/96 mapped IPv4).
-//      - "ANY returned address" is strict on purpose: a host can resolve to
-//        both a public and a private IP; rejecting only when ALL records are
-//        public still lets DNS rebinding succeed during dispatch.
+//        metadata range 169.254.0.0/16), or an IPv6 address outside the public range.
 //
-//   2. RUNTIME re-check inside dispatchWebhook() before each fetch, with a
-//      5-minute TTL cache keyed by URL. The cache narrows the DNS-rebinding
-//      window — the attacker can flip DNS between registration and dispatch,
-//      so we cannot trust the registration-time check alone — while keeping
-//      hot dispatches cheap.
-//
-// We deliberately do NOT support a "pin to first resolved IP" approach: that
-// breaks legitimate consumers behind round-robin DNS / CDN failover and adds
-// complexity without closing the rebinding window better than a 5-min recheck.
+//   2. postPublic() (src/lib/post-public.ts): the same address check inside the connection's own name lookup, so a
+//      name that changes its answer between check and delivery reaches nothing private either.
 //
 // `ALLOW_HTTP_WEBHOOKS=1` env flag re-enables plain http:// for local dev.
 // In production the default is https-only.
@@ -132,13 +121,11 @@ function isPrivateV6(addr: string): boolean {
     }
   }
 
-  // 64:ff9b::/96 NAT64 prefix — rare but reachable; play safe.
-  if (a.startsWith("64:ff9b:")) return true;
-
-  return false;
+  // Public addresses all lie in 2000::/3. Left out of it: 6to4 (2002:) and Teredo (2001:0:), which wrap an IPv4 address.
+  return !/^[23][0-9a-f]{3}:/.test(a) || a.startsWith("2002:") || /^2001:0{0,4}:/.test(a);
 }
 
-function isPrivateAddress(addr: string): boolean {
+export function isPrivateAddress(addr: string): boolean {
   const family = net.isIP(addr);
   if (family === 4) return isPrivateV4(addr);
   if (family === 6) return isPrivateV6(addr);
@@ -220,39 +207,4 @@ export async function validateWebhookUrl(url: string): Promise<ValidateResult> {
   }
 
   return { ok: true };
-}
-
-// -----------------------------------------------------------------------------
-// 5-minute TTL cache for hot-path dispatchers. The cache caps DNS-rebinding
-// exposure to 5 minutes after the first successful resolve while saving the
-// repeated DNS roundtrip when a card fires many leads in close succession.
-// -----------------------------------------------------------------------------
-type CacheEntry = ValidateResult & { expires: number };
-const cache = new Map<string, CacheEntry>();
-const CACHE_TTL_MS = 5 * 60_000;
-
-export async function validateWebhookUrlCached(url: string): Promise<ValidateResult> {
-  const now = Date.now();
-  const hit = cache.get(url);
-  if (hit && hit.expires > now) {
-    return hit.ok ? { ok: true } : { ok: false, reason: hit.reason };
-  }
-
-  const result = await validateWebhookUrl(url);
-  cache.set(url, { ...result, expires: now + CACHE_TTL_MS } as CacheEntry);
-
-  // Soft cap on entries — webhook URL universe is tiny per deployment, but
-  // belt-and-braces against accidental unbounded growth from validation
-  // calls on attacker-controlled junk URLs.
-  if (cache.size > 1000) {
-    const firstKey = cache.keys().next().value;
-    if (firstKey !== undefined) cache.delete(firstKey);
-  }
-
-  return result;
-}
-
-/** Test-only: clear the cache between unit tests. */
-export function __clearWebhookValidatorCache(): void {
-  cache.clear();
 }

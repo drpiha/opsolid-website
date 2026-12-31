@@ -11,14 +11,8 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { issueMagicLink } from "@/lib/auth/magic-link";
+import { sendMagicLink } from "@/lib/auth/send-magic-link";
 import { hitWindow, clientIp } from "@/lib/auth/rate-limit";
-import { sendEmail } from "@/lib/email/client";
-import {
-  renderMagicLinkHtml,
-  renderMagicLinkText,
-  magicLinkSubject,
-} from "@/lib/email/templates/magic-link";
 import { errorJson, readJsonBody } from "@/lib/api/v1/errors";
 import { applyCors, corsPreflight } from "@/lib/api/v1/cors";
 
@@ -40,6 +34,15 @@ export function OPTIONS(req: Request) {
   return corsPreflight(req);
 }
 
+const accepted = (req: Request) =>
+  applyCors(
+    NextResponse.json(
+      { ok: true, message: "If the address has an account or a card, a sign-in link has been sent." },
+      { status: 202 },
+    ),
+    req,
+  );
+
 export async function POST(req: Request) {
   const ip = clientIp(req);
   const limit = hitWindow(`v1::magic::${ip}`, RATE_MAX, RATE_WINDOW_MS);
@@ -59,77 +62,8 @@ export async function POST(req: Request) {
   const parsed = RequestSchema.safeParse(body);
   // Even on invalid input — always 202 so probing the validator can't tell
   // valid emails from invalid ones.
-  if (!parsed.success) {
-    return applyCors(
-      NextResponse.json(
-        {
-          ok: true,
-          message:
-            "If the address is valid, a sign-in link has been sent.",
-        },
-        { status: 202 },
-      ),
-      req,
-    );
-  }
+  if (!parsed.success) return accepted(req);
 
-  const { email, locale } = parsed.data;
-  const localeForCopy = locale ?? "de";
-
-  try {
-    const issued = await issueMagicLink(email, { locale });
-    // The v1 route is hit by the mobile client. Render BOTH the web fallback
-    // link AND the opsolid:// deep-link so the same email works whether the
-    // user opens it on their phone (deep link) or on desktop (browser link).
-    const html = renderMagicLinkHtml({
-      link: issued.link,
-      appLink: issued.appLink,
-      locale: localeForCopy,
-    });
-    const text = renderMagicLinkText({
-      link: issued.link,
-      appLink: issued.appLink,
-      locale: localeForCopy,
-    });
-    const subject = magicLinkSubject(localeForCopy);
-    // Don't await — keep the response fast and uniform (202) regardless of
-    // provider latency or failure. But surface every failure mode to container
-    // logs so the operator can see misconfigured SMTP/Resend env. sendEmail()
-    // returns { ok: false, error } on provider failure (no throw), and
-    // { ok: true, messageId: "console-dev" } when no provider is configured —
-    // both are silent in production unless we log them here.
-    void sendEmail({ to: email, subject, html, text })
-      .then((result) => {
-        if (!result.ok) {
-          console.error("[magic-link] sendEmail failed", {
-            to: email,
-            error: result.error,
-          });
-        } else if (result.messageId === "console-dev") {
-          console.error("[magic-link] no email provider configured", {
-            to: email,
-            hint: "set RESEND_API_KEY or SMTP_HOST/USER/PASS",
-          });
-        }
-      })
-      .catch((err) => {
-        console.error("[magic-link] sendEmail threw", {
-          to: email,
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-  } catch {
-    /* swallow — same 202 either way */
-  }
-
-  return applyCors(
-    NextResponse.json(
-      {
-        ok: true,
-        message: "If the address is valid, a sign-in link has been sent.",
-      },
-      { status: 202 },
-    ),
-    req,
-  );
+  void sendMagicLink(parsed.data.email, parsed.data.locale);
+  return accepted(req);
 }

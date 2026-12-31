@@ -11,6 +11,9 @@
 // =============================================================================
 
 import type { CardOrder } from "@/generated/prisma";
+import { cardPasswordHash } from "@/lib/cards/content-access";
+import { withUsableAddresses } from "@/lib/cards/addresses";
+import { cardDataForVisitors } from "@/lib/cards/for-visitors";
 
 /**
  * The subset of CardOrder we need for serialization. Selecting only these
@@ -130,7 +133,7 @@ export function toPublicApiCard(row: ApiCardRow): PublicApiCard {
     templateId: row.templateId,
     layoutKey: row.layoutKey,
     themeKey: row.themeKey,
-    cardData: stripSensitiveFromCardData(row.cardData),
+    cardData: publicCardData(row.cardData),
     brandPrimaryHex: row.brandPrimaryHex,
     brandAccentHex: row.brandAccentHex,
     photoPath: row.photoPath,
@@ -139,47 +142,11 @@ export function toPublicApiCard(row: ApiCardRow): PublicApiCard {
   };
 }
 
-/**
- * Public callers must never receive ESP API keys / webhook tokens stored on
- * `cardData.contactForm.esps.*`. Owners see those fields on the bearer-auth
- * GET because they're the ones who configured them; everyone else gets a
- * sanitized clone with the secrets dropped.
- */
-function stripSensitiveFromCardData(cardData: unknown): unknown {
+/** Public callers get what a visitor of the page gets, and whether a password is set, never the hash itself. */
+function publicCardData(cardData: unknown): unknown {
   if (!cardData || typeof cardData !== "object") return cardData;
-  const cd = cardData as Record<string, unknown>;
-  // M5 — never expose the password hash on public reads. Replace with the
-  // boolean `passwordSet` so the public viewer can decide whether to render
-  // the lock screen.
-  const out: Record<string, unknown> = { ...cd };
-  if ("password" in out) {
-    out.passwordSet =
-      typeof out.password === "string" && (out.password as string).length > 0;
-    delete out.password;
-  }
-
-  const cf = out.contactForm as Record<string, unknown> | undefined;
-  if (cf && typeof cf === "object") {
-    const esps = cf.esps as Record<string, unknown> | undefined;
-    if (esps) {
-      // Build a sanitized esps object — keep the presence flags (so the
-      // public viewer can render the form) but never echo apiKey / webhook URL.
-      const sanitizedEsps: Record<string, unknown> = {};
-      for (const provider of Object.keys(esps)) {
-        const v = esps[provider];
-        if (!v || typeof v !== "object") continue;
-        const cfg = v as Record<string, unknown>;
-        const safe: Record<string, unknown> = {};
-        for (const [k, val] of Object.entries(cfg)) {
-          if (k === "apiKey" || k === "url") continue;
-          safe[k] = val;
-        }
-        sanitizedEsps[provider] = safe;
-      }
-      out.contactForm = { ...cf, esps: sanitizedEsps };
-    }
-  }
-  return out;
+  const data = cardDataForVisitors(cardData);
+  return "password" in cardData ? { ...data, passwordSet: cardPasswordHash(cardData) !== null } : data;
 }
 
 /**
@@ -191,7 +158,7 @@ function stripSensitiveFromCardData(cardData: unknown): unknown {
  */
 function redactCardDataForOwner(cardData: unknown): unknown {
   if (!cardData || typeof cardData !== "object") return cardData;
-  const cd = cardData as Record<string, unknown>;
+  const cd = withUsableAddresses(cardData) as Record<string, unknown>;
   if (!("password" in cd)) return cd;
   const out: Record<string, unknown> = { ...cd };
   out.passwordSet = typeof cd.password === "string" && (cd.password as string).length > 0;

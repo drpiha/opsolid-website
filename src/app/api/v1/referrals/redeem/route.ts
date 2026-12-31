@@ -79,7 +79,7 @@ export async function POST(req: Request) {
 
     return applyCors(
       NextResponse.json(
-        { created: result.created, referrerUserId: result.referrerUserId },
+        { created: result.created },
         { status: 200, headers: { "Cache-Control": "no-store" } },
       ),
       req,

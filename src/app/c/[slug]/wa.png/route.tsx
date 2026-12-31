@@ -21,8 +21,10 @@
 
 import { ImageResponse } from "next/og";
 import { prisma } from "@/lib/prisma";
+import type { CardOrder } from "@/generated/prisma";
+import { drawnOnce } from "@/lib/cards/drawn-once";
 import { CardDataSchema } from "@/lib/validation";
-import { absoluteAssetUrl } from "@/lib/storage";
+import { loadOwnPicture, pictureDataUrl } from "@/lib/own-picture";
 import { getSiteUrl } from "@/lib/stripe";
 import { publicCardUrlFor } from "@/lib/card-host";
 import { canPublishCardPreview } from "@/lib/card-share-visibility";
@@ -42,7 +44,7 @@ const SANS_STACK =
   'ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: { slug: string } }
 ) {
   const order = await prisma.cardOrder.findUnique({
@@ -51,7 +53,10 @@ export async function GET(
   if (!order || !canPublishCardPreview(order)) {
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   }
+  return drawnOnce(req, ["wa.png", order.id, order.updatedAt], () => draw(order, params.slug));
+}
 
+async function draw(order: CardOrder, slug: string): Promise<Response> {
   const parsed = CardDataSchema.safeParse(order.cardData);
   const name = parsed.success ? parsed.data.name : order.contactName;
   const title = parsed.success ? parsed.data.title ?? "" : "";
@@ -60,15 +65,12 @@ export async function GET(
   const primary = order.brandPrimaryHex ?? FALLBACK_PRIMARY;
   const accent = order.brandAccentHex ?? FALLBACK_ACCENT;
 
-  const siteUrl = getSiteUrl();
-  const photoUrl = order.photoPath
-    ? absoluteAssetUrl(order.photoPath, siteUrl)
-    : null;
+  const photoUrl = pictureDataUrl(await loadOwnPicture(order.photoPath, getSiteUrl()));
 
   // Footer shows the host of the card's REAL public URL (canonical
   // opsolid.de unless a verified NEXT_PUBLIC_CARD_HOST is configured) so the
   // preview never advertises an address that doesn't resolve.
-  const displayHost = new URL(publicCardUrlFor(params.slug)).host;
+  const displayHost = new URL(publicCardUrlFor(slug)).host;
 
   return new ImageResponse(
     (
@@ -226,12 +228,6 @@ export async function GET(
         </div>
       </div>
     ),
-    {
-      width: WIDTH,
-      height: HEIGHT,
-      headers: {
-        "Cache-Control": "no-store, max-age=0",
-      },
-    }
+    { width: WIDTH, height: HEIGHT }
   );
 }

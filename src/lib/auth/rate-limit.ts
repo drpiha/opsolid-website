@@ -15,15 +15,35 @@
 //       separate so an attacker spraying many emails from one IP doesn't
 //       interact with a real user's lockout window.
 //
-// All buckets use Date.now() timestamps and prune-on-read to avoid an
-// unbounded memory footprint.
+// All buckets use Date.now() timestamps and prune-on-read. The maps hold at most
+// MAX_KEYS entries: a full map first drops what has expired, then what is oldest.
 // =============================================================================
 
-const buckets = new Map<string, number[]>();
-const lockouts = new Map<string, number>(); // key -> unlockAt epoch ms
+import { appendedClientIp } from "@/lib/opso-web/auth-ip-proof";
+
+const MAX_KEYS = 20_000;
+const MAX_KEY_LENGTH = 200;
+
+const buckets = new Map<string, { hits: number[]; expires: number }>();
+const lockouts = new Map<string, { unlockAt: number; expires: number }>();
+const totals = new Map<string, { sum: number; expires: number }>();
+
+function keep<T extends { expires: number }>(map: Map<string, T>, key: string, value: T): void {
+  map.delete(key);
+  if (map.size >= MAX_KEYS) {
+    const now = Date.now();
+    map.forEach((v, k) => {
+      if (v.expires <= now) map.delete(k);
+    });
+    if (map.size >= MAX_KEYS) map.delete(map.keys().next().value as string);
+  }
+  map.set(key, value);
+}
 
 export interface RateLimitResult {
   ok: boolean;
+  /** How many more go through in this window. */
+  left?: number;
   retryAfterSeconds?: number;
 }
 
@@ -32,22 +52,32 @@ export interface RateLimitResult {
  * the bucket is full. Does NOT throw — caller renders the 429.
  */
 export function hitWindow(
-  key: string,
+  rawKey: string,
   max: number,
   windowMs: number,
 ): RateLimitResult {
+  const key = rawKey.slice(0, MAX_KEY_LENGTH);
   const now = Date.now();
-  const bucket = buckets.get(key) ?? [];
-  const fresh = bucket.filter((t) => now - t < windowMs);
+  const fresh = (buckets.get(key)?.hits ?? []).filter((t) => now - t < windowMs);
   if (fresh.length >= max) {
-    buckets.set(key, fresh);
     const oldest = fresh[0] ?? now;
     const retryAfterSeconds = Math.ceil((windowMs - (now - oldest)) / 1000);
     return { ok: false, retryAfterSeconds: Math.max(retryAfterSeconds, 1) };
   }
   fresh.push(now);
-  buckets.set(key, fresh);
-  return { ok: true };
+  keep(buckets, key, { hits: fresh, expires: now + windowMs });
+  return { ok: true, left: max - fresh.length };
+}
+
+/** For amounts instead of calls, such as uploaded bytes: true while the sum within one window stays at or under `max`. */
+export function withinTotal(key: string, amount: number, max: number, windowMs: number): boolean {
+  const now = Date.now();
+  const last = totals.get(key);
+  const current = last && last.expires > now ? last : { sum: 0, expires: now + windowMs };
+  if (current.sum + amount > max) return false;
+  current.sum += amount;
+  keep(totals, key, current);
+  return true;
 }
 
 /**
@@ -65,7 +95,7 @@ const FAIL_THRESHOLD = 3;
 const LOCKOUT_MS = 60 * 1000;
 
 export function isLocked(emailKey: string): RateLimitResult {
-  const unlockAt = lockouts.get(emailKey);
+  const unlockAt = lockouts.get(emailKey)?.unlockAt;
   if (!unlockAt) return { ok: true };
   const now = Date.now();
   if (unlockAt > now) {
@@ -77,13 +107,13 @@ export function isLocked(emailKey: string): RateLimitResult {
 
 export function hitFailedLogin(emailKey: string): void {
   const now = Date.now();
-  const bucket = (buckets.get("fail::" + emailKey) ?? []).filter(
+  const bucket = (buckets.get("fail::" + emailKey)?.hits ?? []).filter(
     (t) => now - t < FAIL_WINDOW_MS,
   );
   bucket.push(now);
-  buckets.set("fail::" + emailKey, bucket);
+  keep(buckets, "fail::" + emailKey, { hits: bucket, expires: now + FAIL_WINDOW_MS });
   if (bucket.length >= FAIL_THRESHOLD) {
-    lockouts.set(emailKey, now + LOCKOUT_MS);
+    keep(lockouts, emailKey, { unlockAt: now + LOCKOUT_MS, expires: now + LOCKOUT_MS });
     buckets.delete("fail::" + emailKey);
   }
 }
@@ -93,18 +123,25 @@ export function clearFailedLogins(emailKey: string): void {
   lockouts.delete(emailKey);
 }
 
+/** One IPv6 connection usually owns a whole /64, so the network counts and not the single address. */
+export function ipv6Prefix64(ip: string): string {
+  const [head, tail] = ip.toLowerCase().split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups: string[] = [];
+  for (let i = 0; i < 4; i++) {
+    const fromTail = i - (8 - t.length);
+    groups.push(i < h.length ? h[i] : fromTail >= 0 ? t[fromTail] : "0");
+  }
+  return `${groups.map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
+}
+
 /**
- * Extract the client IP from common proxy headers, falling back to a literal
- * "unknown" sentinel so unidentifiable callers share one bucket (a reasonable
- * default for self-hosted Traefik + same-origin traffic).
+ * Who a limit counts: the address our own reverse proxy saw, which is the last entry of X-Forwarded-For. Unknown
+ * callers share one bucket.
  */
 export function clientIp(req: Request): string {
-  const xff = req.headers.get("x-forwarded-for");
-  if (xff) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return first;
-  }
-  const xri = req.headers.get("x-real-ip");
-  if (xri) return xri.trim();
-  return "unknown";
+  const ip = appendedClientIp(req.headers);
+  if (ip === null) return "unknown";
+  return ip.includes(":") && !ip.startsWith("::ffff:") ? ipv6Prefix64(ip) : ip;
 }

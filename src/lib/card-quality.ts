@@ -1,5 +1,5 @@
 // Card quality score engine — pure computation, no external dependencies.
-// Scores a CardOrder against 12 criteria to produce a 0-100 quality score
+// Scores a CardOrder against 11 criteria to produce a 0-100 quality score
 // and a list of actionable improvement suggestions.
 
 export interface QualityScoreResult {
@@ -31,13 +31,12 @@ const CRITERIA = [
   { key: "identity",           points: 15, targetSection: "contact" },
   { key: "contact_method",     points: 10, targetSection: "contact" },
   { key: "social_link",        points:  5, targetSection: "content" },
-  { key: "service_description",points: 10, targetSection: "content" },
+  { key: "service_description",points: 15, targetSection: "content" },
   { key: "location",           points:  5, targetSection: "contact" },
   { key: "cta_button",         points: 10, targetSection: "content" },
   { key: "vcard",              points:  5, targetSection: "publish" },
   { key: "gallery_or_video",   points:  5, targetSection: "content" },
   { key: "booking_or_form",    points:  5, targetSection: "content" },
-  { key: "networking_flags",   points:  5, targetSection: "publish" },
   { key: "multilingual",       points: 10, targetSection: "content" },
 ] as const;
 
@@ -55,9 +54,9 @@ const SUGGESTION_TEXTS: Record<
       tr: "Profil fotoğrafı ekle",
     },
     description: {
-      de: "Karten mit Foto erhalten 40% mehr Kontaktanfragen.",
-      en: "Cards with photos receive 40% more contact requests.",
-      tr: "Fotoğraflı kartlar %40 daha fazla iletişim talebi alır.",
+      de: "Mit einem Foto erkennen neue Kontakte Sie leichter wieder.",
+      en: "A photo makes it easier for new contacts to recognise you.",
+      tr: "Fotoğraf, yeni tanıştığınız kişilerin sizi hatırlamasını kolaylaştırır.",
     },
   },
   identity: {
@@ -127,9 +126,9 @@ const SUGGESTION_TEXTS: Record<
       tr: "CTA butonu ekle",
     },
     description: {
-      de: "Ein klarer CTA erhöht die Konversionsrate erheblich.",
-      en: "A clear CTA significantly increases conversion rates.",
-      tr: "Net bir CTA, dönüşüm oranını önemli ölçüde artırır.",
+      de: "Ein klarer Button zeigt Besuchern den nächsten Schritt.",
+      en: "A clear button shows visitors the next step.",
+      tr: "Net bir düğme, ziyaretçiye sonraki adımı gösterir.",
     },
   },
   vcard: {
@@ -151,9 +150,9 @@ const SUGGESTION_TEXTS: Record<
       tr: "Galeri veya video ekle",
     },
     description: {
-      de: "Visuelle Inhalte steigern die Verweildauer auf Ihrer Karte.",
-      en: "Visual content increases dwell time on your card.",
-      tr: "Görsel içerik, kartta geçirilen süreyi artırır.",
+      de: "Bilder und Videos zeigen, was Sie machen.",
+      en: "Pictures and videos show what you do.",
+      tr: "Görseller ve videolar ne yaptığınızı gösterir.",
     },
   },
   booking_or_form: {
@@ -168,18 +167,6 @@ const SUGGESTION_TEXTS: Record<
       tr: "Doğrudan randevu veya talep almanızı sağlar.",
     },
   },
-  networking_flags: {
-    title: {
-      de: "Vernetzungsbereitschaft angeben",
-      en: "Indicate networking readiness",
-      tr: "Ağ kurma hazırlığını belirt",
-    },
-    description: {
-      de: "Zeigen Sie, ob Sie offen für Kontakte oder neue Kunden sind.",
-      en: "Show whether you're open to connections or new clients.",
-      tr: "Yeni bağlantılara veya müşterilere açık olup olmadığınızı belirtin.",
-    },
-  },
   multilingual: {
     title: {
       de: "Mehrsprachigen Inhalt hinzufügen",
@@ -187,9 +174,9 @@ const SUGGESTION_TEXTS: Record<
       tr: "Çok dilli içerik ekle",
     },
     description: {
-      de: "DE + EN Inhalte verdoppeln Ihre internationale Reichweite.",
-      en: "DE + EN content doubles your international reach.",
-      tr: "DE + EN içerik, uluslararası erişiminizi ikiye katlar.",
+      de: "Mit Deutsch und Englisch verstehen mehr Besucher Ihre Karte.",
+      en: "With German and English, more visitors understand your card.",
+      tr: "Almanca ve İngilizceyle kartınızı daha çok ziyaretçi anlar.",
     },
   },
 };
@@ -204,8 +191,6 @@ export type CardOrderForScore = {
   cardData: unknown;
   city?: string | null;
   country?: string | null;
-  openToNetworking?: boolean;
-  acceptingClients?: boolean;
 };
 
 export function calculateQualityScore(order: CardOrderForScore): QualityScoreResult {
@@ -281,7 +266,6 @@ export function calculateQualityScore(order: CardOrderForScore): QualityScoreRes
     vcard:               !!(data.vcardEnabled as boolean),
     gallery_or_video:    hasGallery(),
     booking_or_form:     hasBookingOrForm(),
-    networking_flags:    !!(order.openToNetworking || order.acceptingClients),
     multilingual:        hasMultilingual(),
   };
 

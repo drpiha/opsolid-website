@@ -9,11 +9,11 @@ import { isLocale } from "@/lib/i18n";
 const RESEND_COOLDOWN_S = 60;
 
 // ---------------------------------------------------------------------------
-// Mask email for display
+// Mask email for display. It comes from the address of the page, so anything else than an email is not shown.
 // ---------------------------------------------------------------------------
 function maskEmail(email: string): string {
+  if (!/^[^\s@]{1,64}@[^\s@]{1,190}$/.test(email)) return "";
   const [local, domain] = email.split("@");
-  if (!domain) return email;
   const visible = local.slice(0, 2);
   const stars = "*".repeat(Math.max(local.length - 2, 3));
   return `${visible}${stars}@${domain}`;
@@ -98,7 +98,7 @@ export function MagicLinkClient({ locale }: Props) {
       <h2 className="text-2xl font-semibold text-ink tracking-tight mb-2">
         {s.title}
       </h2>
-      <p className="text-sm text-ink-400 mb-1">{s.subtitle}</p>
+      <p className="text-sm text-ink-200 mb-1">{s.subtitle}</p>
       {maskedEmail && (
         <p className="text-sm font-medium text-ink-200 mb-8">{maskedEmail}</p>
       )}
@@ -125,26 +125,27 @@ export function MagicLinkClient({ locale }: Props) {
 
       {/* Resend button */}
       {cooldown > 0 ? (
-        <p className="text-xs text-ink-500 mb-6">
+        <p className="text-xs text-ink-200 mb-6">
           {s.resendCooldown}{" "}
-          <span className="font-medium text-ink-300 tabular-nums">{cooldown}s</span>
+          <span className="font-medium text-ink-200 tabular-nums">{cooldown}s</span>
         </p>
       ) : (
         <button
           type="button"
           disabled={resending}
           onClick={handleResend}
-          className="mb-6 rounded-md border border-line px-4 py-2 text-sm font-medium text-ink-300 hover:border-copper-500/50 hover:text-copper-500 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper-500 focus-visible:ring-offset-2"
+          className="mb-6 rounded-md border border-line px-4 py-2 text-sm font-medium text-ink-200 hover:border-copper-500/50 hover:text-copper-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-copper-500 focus-visible:ring-offset-2"
         >
           {resending ? "…" : s.resendCta}
         </button>
       )}
+      <p className="mb-6 text-xs text-ink-200">{s.limit}</p>
 
       {/* Back link */}
       <div>
         <Link
           href={`/${safeLocale}/login`}
-          className="text-xs text-ink-500 hover:text-copper-500 transition-colors focus-visible:outline-none focus-visible:underline"
+          className="text-xs text-ink-200 hover:text-copper-700 transition-colors focus-visible:outline-none focus-visible:underline"
         >
           &larr; {s.backToLogin}
         </Link>

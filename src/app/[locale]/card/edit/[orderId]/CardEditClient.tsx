@@ -79,10 +79,8 @@ interface Props {
   hasSubscription: boolean;
   subscriptionCancelAt: string | null;
   subscriptionPeriodEnd: string | null;
-  /** Phase 8.1 — discovery / visibility settings */
+  /** Who can open the card, and whether search engines may list it. */
   visibility: "public" | "unlisted" | "private";
-  openToNetworking: boolean;
-  acceptingClients: boolean;
   /** The card's display language (CardOrder.locale) — drives the public
    *  card chrome and the editor preview; owner-changeable in PublishSection. */
   cardLocale: "de" | "en" | "tr";
@@ -137,10 +135,7 @@ export function CardEditClient(props: Props) {
   const [editableSlug, setEditableSlug] = useState<string>(props.slug ?? "");
   // Phase 5 — share drawer
   const [shareOpen, setShareOpen] = useState(false);
-  // Phase 8.1 — discovery / visibility settings
   const [visibility, setVisibility] = useState<"public" | "unlisted" | "private">(props.visibility);
-  const [openToNetworking, setOpenToNetworking] = useState(props.openToNetworking);
-  const [acceptingClients, setAcceptingClients] = useState(props.acceptingClients);
   // WS-2 — transient "you uploaded, now Save to publish" cue, shown after a
   // photo/logo upload until the next save or revert.
   const [showUploadCue, setShowUploadCue] = useState(false);
@@ -161,8 +156,6 @@ export function CardEditClient(props: Props) {
     brandAccentHex: props.brandAccentHex,
     slug: props.slug ?? "",
     visibility: props.visibility,
-    openToNetworking: props.openToNetworking,
-    acceptingClients: props.acceptingClients,
     cardLocale: props.cardLocale,
   });
 
@@ -177,8 +170,6 @@ export function CardEditClient(props: Props) {
         brandAccentHex,
         slug: editableSlug,
         visibility,
-        openToNetworking,
-        acceptingClients,
         cardLocale,
       }) !==
       JSON.stringify({
@@ -190,12 +181,10 @@ export function CardEditClient(props: Props) {
         brandAccentHex: initialFormRef.current.brandAccentHex,
         slug: initialFormRef.current.slug,
         visibility: initialFormRef.current.visibility,
-        openToNetworking: initialFormRef.current.openToNetworking,
-        acceptingClients: initialFormRef.current.acceptingClients,
         cardLocale: initialFormRef.current.cardLocale,
       })
     );
-  }, [cardData, templateId, photoPath, logoPath, brandPrimaryHex, brandAccentHex, editableSlug, visibility, openToNetworking, acceptingClients, cardLocale]);
+  }, [cardData, templateId, photoPath, logoPath, brandPrimaryHex, brandAccentHex, editableSlug, visibility, cardLocale]);
 
   // A4 — revert: restore all mutable state to the last-saved snapshot.
   const handleRevert = () => {
@@ -208,8 +197,6 @@ export function CardEditClient(props: Props) {
     setBrandAccentHex(snap.brandAccentHex ?? "");
     setEditableSlug(snap.slug ?? "");
     setVisibility(snap.visibility);
-    setOpenToNetworking(snap.openToNetworking);
-    setAcceptingClients(snap.acceptingClients);
     setCardLocale(snap.cardLocale);
     setShowUploadCue(false);
   };
@@ -270,6 +257,7 @@ export function CardEditClient(props: Props) {
     }, 80);
   };
 
+  const uploadUrl = `/api/uploads?order=${encodeURIComponent(props.orderId)}&t=${encodeURIComponent(props.editToken)}`;
   const handleFileUpload = async (
     file: File,
     kind: "photo" | "logo"
@@ -290,7 +278,7 @@ export function CardEditClient(props: Props) {
     const f = new FormData();
     f.append("file", optimized);
     f.append("kind", kind);
-    const res = await fetch("/api/uploads", { method: "POST", body: f });
+    const res = await fetch(uploadUrl, { method: "POST", body: f });
     if (!res.ok) {
       // Surface the API's specific error so the customer sees "File too large"
       // instead of a generic "upload failed" — the editor caps differently than
@@ -389,8 +377,6 @@ export function CardEditClient(props: Props) {
       // Phase 8.1 — always include discovery settings so the server keeps
       // them in sync on every save.
       visibility,
-      openToNetworking,
-      acceptingClients,
       // Card display language — persisted to CardOrder.locale.
       locale: cardLocale,
       // Two-tab guard — server rejects with 409 version_conflict when another
@@ -422,6 +408,8 @@ export function CardEditClient(props: Props) {
           setErrorMsg("Geçersiz kart adresi formatı.");
         } else if (body.error === "slug_rename_unsupported_state") {
           setErrorMsg("Kart adresi sadece yayında olan kartlar için değiştirilebilir.");
+        } else if (body.error === "rate_limited") {
+          setErrorMsg(edit.savedTooOften);
         } else {
           setErrorMsg(body.error ?? edit.savedError);
         }
@@ -457,8 +445,6 @@ export function CardEditClient(props: Props) {
         brandAccentHex: brandAccentHex || null,
         slug: ok.slug ?? currentSlug ?? "",
         visibility,
-        openToNetworking,
-        acceptingClients,
         cardLocale,
       };
       setFormState("saved");
@@ -621,6 +607,7 @@ export function CardEditClient(props: Props) {
               cardData={cardData}
               setCard={setCard}
               handleFileUpload={handleFileUpload}
+              uploadUrl={uploadUrl}
               openSections={openSections}
               toggleSection={toggleSection}
               templateKey={getTemplateEntry(templateId)?.key ?? null}
@@ -649,10 +636,6 @@ export function CardEditClient(props: Props) {
               toggleSection={toggleSection}
               visibility={visibility}
               onVisibilityChange={setVisibility}
-              openToNetworking={openToNetworking}
-              onOpenToNetworkingChange={setOpenToNetworking}
-              acceptingClients={acceptingClients}
-              onAcceptingClientsChange={setAcceptingClients}
               currentSlug={currentSlug}
               editableSlug={editableSlug}
               onEditableSlugChange={setEditableSlug}
@@ -2390,7 +2373,7 @@ function OwnerPhotoFab({
       const fd = new FormData();
       fd.append("photo", file);
       const res = await fetch(
-        `/api/cards/${slug}/album?asOwner=1&t=${encodeURIComponent(editToken)}`,
+        `/api/cards/${slug}/album?t=${encodeURIComponent(editToken)}`,
         { method: "POST", body: fd },
       );
       if (!res.ok) {

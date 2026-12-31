@@ -37,6 +37,8 @@ export interface LeadNotificationInput {
     location?: string;
   };
   orderId: string;
+  /** Set in the last mail before a pause: how many of these mails went out within the hour. */
+  pauseAfter?: number;
 }
 
 interface Copy {
@@ -45,6 +47,7 @@ interface Copy {
   headline: string;
   greeting: (name: string) => string;
   lead: string;
+  pause: (mails: number) => string;
   cta: string;
   labels: {
     name: string;
@@ -68,7 +71,8 @@ const COPY: Record<Locale, Copy> = {
     headline: "New lead",
     greeting: (n) => `Hi ${n},`,
     lead: "A visitor sent their details from your Smart Card. Their info is below — reply to this email to reach them directly.",
-    cta: "Open in admin",
+    pause: (n) => `This is email number ${n} about a message within an hour. Further messages are stored, but for up to an hour you get no email about them.`,
+    cta: "See all messages",
     labels: {
       name: "Name",
       email: "Email",
@@ -89,7 +93,8 @@ const COPY: Record<Locale, Copy> = {
     headline: "Neue Anfrage",
     greeting: (n) => `Hallo ${n},`,
     lead: "Ein Besucher hat seine Daten über Ihre Smart Card gesendet. Antworten Sie auf diese E-Mail, um direkt zu antworten.",
-    cta: "Im Admin öffnen",
+    pause: (n) => `Das ist die ${n}. E-Mail über eine Nachricht innerhalb einer Stunde. Weitere Nachrichten werden gespeichert, aber bis zu eine Stunde lang nicht per E-Mail gemeldet.`,
+    cta: "Alle Nachrichten ansehen",
     labels: {
       name: "Name",
       email: "E-Mail",
@@ -110,7 +115,8 @@ const COPY: Record<Locale, Copy> = {
     headline: "Yeni iletişim",
     greeting: (n) => `Merhaba ${n},`,
     lead: "Bir ziyaretçi Smart Card üzerinden bilgilerini gönderdi. Doğrudan yanıtlamak için bu e-postayı yanıtlamanız yeterli.",
-    cta: "Admin'de aç",
+    pause: (n) => `Bu, bir saat içinde gönderilen ${n}. mesaj e-postası. Sonraki mesajlar kaydedilir, ancak bir saate kadar e-postayla bildirilmez.`,
+    cta: "Tüm mesajları gör",
     labels: {
       name: "Ad Soyad",
       email: "E-posta",
@@ -132,7 +138,9 @@ export function renderLeadNotification(
   locale: Locale = "de",
 ): { subject: string; html: string; text: string } {
   const copy = COPY[locale];
-  const adminUrl = `${siteBase()}/admin/orders/${input.orderId}`;
+  // Without the edit key: owners answer a visitor by replying to this mail, and a reply quotes it.
+  const messagesUrl = `${siteBase()}/${locale}/card/edit/${input.orderId}`;
+  const cardUrl = `${siteBase()}/c/${input.cardSlug}`;
 
   const rows: Array<{ label: string; value: string }> = [
     { label: copy.labels.name, value: input.visitor.name },
@@ -156,8 +164,9 @@ export function renderLeadNotification(
     paragraph(escapeHtmlSafe(copy.lead)),
     detailsTable(rows),
     messageBlock,
-    button(adminUrl, copy.cta),
-    paragraph(`Card: ${inlineLink(`${siteBase()}/c/${input.cardSlug}`, `card.opsolid.de/${input.cardSlug}`)}`),
+    input.pauseAfter ? paragraph(escapeHtmlSafe(copy.pause(input.pauseAfter))) : "",
+    button(messagesUrl, copy.cta),
+    paragraph(`Card: ${inlineLink(cardUrl, cardUrl.replace(/^https?:\/\//, ""))}`),
   ].join("\n");
 
   const html = renderShellHtml({
@@ -174,9 +183,10 @@ export function renderLeadNotification(
     "",
     ...rows.map((r) => `${r.label}: ${r.value}`),
     input.visitor.message ? `\n${copy.labels.message}:\n${input.visitor.message}` : "",
+    input.pauseAfter ? `\n${copy.pause(input.pauseAfter)}` : "",
     "",
-    `${copy.cta}: ${adminUrl}`,
-    `Card: ${siteBase()}/c/${input.cardSlug}`,
+    `${copy.cta}: ${messagesUrl}`,
+    `Card: ${cardUrl}`,
   ]
     .filter(Boolean)
     .join("\n");

@@ -4,7 +4,7 @@
 //
 // The mobile client obtains an ID token via Google Sign-In SDK (or
 // expo-auth-session), sends it here. We verify it server-side with Google's
-// tokeninfo endpoint, then find-or-create the user by email (same rule as the
+// tokeninfo endpoint, then sign in the account with that address (same rule as the
 // web callback: email = account identity, never by provider ID).
 //
 // Rate limit: 20 / hour / IP.
@@ -13,6 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { issueSession } from "@/lib/auth/session";
+import { accountOrCardOwner } from "@/lib/auth/card-claim";
 import { verifyEmailOwnership, verifiedAuthenticationTime } from "@/lib/auth/email-verification";
 import { signAccessToken } from "@/lib/auth/jwt";
 import { hashIp } from "@/lib/auth/ip-hash";
@@ -34,7 +35,6 @@ interface GoogleTokenInfo {
   aud: string;
   email: string;
   email_verified: string; // "true" | "false" as string
-  name?: string;
   // M7 — Google profile picture URL. We persist it on first sign-in so the
   // mobile Settings/Card avatar isn't stuck at initials. May be absent when
   // the user has no Google avatar set.
@@ -116,35 +116,19 @@ export async function POST(req: NextRequest) {
   // never persist arbitrary strings into the avatar column.
   const picture = sanitizeHttpsUrl(info.picture);
 
-  let user = await prisma.user.findUnique({ where: { email } });
+  // No new sign-ups: an account, or a card of one's own that has none yet.
+  let user = await accountOrCardOwner(prisma, email);
   if (!user) {
-    user = await prisma.user.create({
-      data: {
-        email,
-        name: info.name ?? null,
-        image: picture,
-        emailVerifiedAt: new Date(),
-        locale: "de",
-      },
-    });
-  } else {
-    // Refresh email-verified flag and back-fill the avatar if we don't have
-    // one yet. We deliberately DON'T overwrite an existing custom avatar —
-    // the user may have uploaded their own; respecting their choice beats
-    // forcing the latest Google headshot on every login.
-    if (!user.emailVerifiedAt) {
-      const userId = user.id;
-      user = await prisma.$transaction((tx) => verifyEmailOwnership(tx, userId));
-    }
-    if (!user) return applyCors(errorJson("invalid_token", "Google sign-in could not be completed.", 401), req);
-    const patch: { image?: string } = {};
-    if (!user.image && picture) patch.image = picture;
-    if (Object.keys(patch).length > 0) {
-      user = await prisma.user.update({
-        where: { id: user.id },
-        data: patch,
-      });
-    }
+    return applyCors(errorJson("no_account", "No account with this address.", 403), req);
+  }
+  if (!user.emailVerifiedAt) {
+    const userId = user.id;
+    user = await prisma.$transaction((tx) => verifyEmailOwnership(tx, userId));
+  }
+  if (!user) return applyCors(errorJson("invalid_token", "Google sign-in could not be completed.", 401), req);
+  // Back-fill the avatar if there is none yet; an uploaded one is never overwritten.
+  if (!user.image && picture) {
+    user = await prisma.user.update({ where: { id: user.id }, data: { image: picture } });
   }
 
   const authenticatedAt = verifiedAuthenticationTime(user.emailVerifiedAt);

@@ -6,6 +6,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { requireTenantPage } from "@/lib/voice/auth/tenant-page";
 import type { Prisma } from "@/generated/prisma";
 import CallsClient from "./CallsClient";
 
@@ -27,6 +28,7 @@ interface PageProps {
 
 export default async function CallsPage({ params, searchParams }: PageProps) {
   const { tenantSlug } = await params;
+  await requireTenantPage(tenantSlug);
   const sp = await searchParams;
   const token = sp.token ?? "";
   const page = Math.max(1, Number(sp.page ?? "1"));

@@ -6,6 +6,7 @@
 //   Requires authentication. Sender must own a PUBLISHED card.
 //   Receiver card ([slug]) must be PUBLISHED.
 //   One pending action per (senderCard, receiverCard, type) — 409 on duplicate.
+//   30 per hour and account — 429 beyond that.
 //
 // Security:
 //   - Authentication enforced (AuthError → 401).
@@ -17,7 +18,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser, AuthError } from "@/lib/auth/require-user";
+import { hitWindow } from "@/lib/auth/rate-limit";
 import { notify } from "@/lib/push";
+import { publicCardContentAccess } from "@/lib/cards/content-access";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -51,6 +54,14 @@ export async function POST(
     throw err;
   }
 
+  const limit = hitWindow(`actions::${user.id}`, 30, 60 * 60 * 1000);
+  if (!limit.ok) {
+    return NextResponse.json(
+      { error: "rate_limited" },
+      { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds ?? 60) } },
+    );
+  }
+
   let body: unknown;
   try {
     body = await req.json();
@@ -69,9 +80,9 @@ export async function POST(
   // Verify receiver card exists and is published
   const receiverCard = await prisma.cardOrder.findUnique({
     where: { slug },
-    select: { id: true, status: true, userId: true, contactName: true },
+    select: { id: true, slug: true, status: true, visibility: true, cardData: true, userId: true, contactName: true },
   });
-  if (!receiverCard || receiverCard.status !== "PUBLISHED") {
+  if (!receiverCard || publicCardContentAccess(receiverCard, { cookieHeader: req.headers.get("cookie") }) !== "allowed") {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
@@ -95,7 +106,8 @@ export async function POST(
     );
   }
 
-  // Prevent duplicate pending action of same type from same sender to same receiver
+  // Prevent duplicate pending action of same type from same sender to same
+  // receiver. Two at the same moment do not find each other in the database.
   const existing = await prisma.cardAction.findFirst({
     where: {
       senderCardId: senderCard.id,
@@ -105,7 +117,7 @@ export async function POST(
     },
     select: { id: true },
   });
-  if (existing) {
+  if (existing || !hitWindow(`action::${senderCard.id}::${receiverCard.id}::${parsed.data.type}`, 1, 60 * 1000).ok) {
     return NextResponse.json({ error: "duplicate_pending" }, { status: 409 });
   }
 

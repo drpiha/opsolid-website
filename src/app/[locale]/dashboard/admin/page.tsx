@@ -14,6 +14,7 @@
 import { notFound } from "next/navigation";
 import { cookies } from "next/headers";
 import { getSessionUser, REFRESH_COOKIE_NAME } from "@/lib/auth/session";
+import { withUsableAddresses } from "@/lib/cards/addresses";
 import { prisma } from "@/lib/prisma";
 import { AdminCardsClient, type AdminCardRow } from "./AdminCardsClient";
 
@@ -76,7 +77,7 @@ export default async function DashboardAdminPage({ params }: Props) {
     createdAt: c.createdAt.toISOString(),
     viewCount: c._count.views,
     leadCount: c._count.leads,
-    cardData: c.cardData,
+    cardData: withUsableAddresses(c.cardData),
   }));
 
   return <AdminCardsClient rows={rows} locale={locale} />;

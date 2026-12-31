@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type Stripe from "stripe";
 import * as Sentry from "@sentry/nextjs";
 import { prisma } from "@/lib/prisma";
+import { smallText } from "@/lib/small-body";
 import { verifyWebhookSignature } from "@/lib/stripe";
 import { OrderStatus } from "@/lib/validation";
 import { ensureUniqueSlug, isSlugAvailable } from "@/lib/slug";
@@ -34,7 +35,8 @@ export const runtime = "nodejs";
 
 export async function POST(req: NextRequest) {
   try {
-    const rawBody = await req.text();
+    const rawBody = await smallText(req, 1024 * 1024);
+    if (rawBody === null) return NextResponse.json({ error: "Invalid body" }, { status: 400 });
     const signature = req.headers.get("stripe-signature") ?? "";
     const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
 

@@ -16,7 +16,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { EditTokenError, requireEditToken } from "@/lib/auth/edit-token";
-import { hitWindow } from "@/lib/auth/rate-limit";
+import { clientIp, hitWindow } from "@/lib/auth/rate-limit";
+import { smallJson } from "@/lib/small-body";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,17 +32,13 @@ export function ownerCookieName(orderId: string): string {
 
 export async function POST(req: NextRequest) {
   try {
-    const ip =
-      req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-    const limit = hitWindow(`owner-session:${ip}`, 30, 60 * 60 * 1000);
+    const limit = hitWindow(`owner-session:${clientIp(req)}`, 30, 60 * 60 * 1000);
     if (!limit.ok) {
       return NextResponse.json({ error: "rate_limited" }, { status: 429 });
     }
 
-    let body: unknown;
-    try {
-      body = await req.json();
-    } catch {
+    const body = await smallJson(req);
+    if (body === null) {
       return NextResponse.json({ error: "invalid_json" }, { status: 400 });
     }
     const parsed = Body.safeParse(body);

@@ -13,7 +13,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { OrderStatus } from "@/lib/validation";
+import { clientIp, hitWindow } from "@/lib/auth/rate-limit";
+import { smallJson } from "@/lib/small-body";
+import { publicCardContentAccess } from "@/lib/cards/content-access";
 import { readSourceFromSearchParams } from "@/components/cards/smart/SmartCardSource";
 import { renderLeadNotification } from "@/lib/email/templates/lead-notification";
 import { sendCustomerEmail } from "@/lib/email/send";
@@ -42,26 +44,8 @@ const LeadInputSchema = z.object({
 // container; revisit if we move to multi-instance deploys.
 const RATE_LIMIT_WINDOW_MS = 10 * 60 * 1000;
 const RATE_LIMIT_MAX = 5;
-const rateBucket = new Map<string, number[]>();
-
-function rateLimitKey(slug: string, req: Request): string {
-  const xff = req.headers.get("x-forwarded-for") ?? "";
-  const ip = xff.split(",")[0]?.trim() || req.headers.get("x-real-ip") || "unknown";
-  return `${slug}::${ip}`;
-}
-
-function checkRateLimit(key: string): boolean {
-  const now = Date.now();
-  const bucket = rateBucket.get(key) ?? [];
-  const fresh = bucket.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
-  if (fresh.length >= RATE_LIMIT_MAX) {
-    rateBucket.set(key, fresh);
-    return false;
-  }
-  fresh.push(now);
-  rateBucket.set(key, fresh);
-  return true;
-}
+// Every message is stored. The last mail before a pause says that further ones come without a mail.
+const MAILS_PER_HOUR = 20;
 
 export async function POST(
   req: Request,
@@ -69,7 +53,7 @@ export async function POST(
 ) {
   const slug = params.slug;
 
-  if (!checkRateLimit(rateLimitKey(slug, req))) {
+  if (!hitWindow(`lead::${slug}::${clientIp(req)}`, RATE_LIMIT_MAX, RATE_LIMIT_WINDOW_MS).ok) {
     return NextResponse.json(
       { error: "Zu viele Anfragen. Bitte später erneut versuchen." },
       { status: 429 },
@@ -80,7 +64,9 @@ export async function POST(
     where: { slug },
     select: {
       id: true,
+      slug: true,
       status: true,
+      visibility: true,
       contactEmail: true,
       contactName: true,
       locale: true,
@@ -92,14 +78,12 @@ export async function POST(
       cardData: true,
     },
   });
-  if (!order || order.status !== OrderStatus.PUBLISHED) {
+  if (!order || publicCardContentAccess(order, { cookieHeader: req.headers.get("cookie") }) !== "allowed") {
     return NextResponse.json({ error: "Karte nicht gefunden." }, { status: 404 });
   }
 
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
+  const body = await smallJson(req, 16 * 1024);
+  if (body === null) {
     return NextResponse.json({ error: "Ungültige Anfrage." }, { status: 400 });
   }
   const parsed = LeadInputSchema.safeParse(body);
@@ -129,10 +113,11 @@ export async function POST(
   // Fire-and-forget email notification to the card owner. SMTP is optional
   // (sendCustomerEmail no-ops with a warn log when env is missing) so we
   // never block the visitor's submit on mail delivery.
-  void notifyCardOwner({ order, parsed: parsed.data, source, slug });
+  const { ok: notify, left } = hitWindow(`lead::mails::${order.id}`, MAILS_PER_HOUR, 60 * 60 * 1000);
+  if (notify) void notifyCardOwner({ order, parsed: parsed.data, source, slug, pauseAfter: left === 0 ? MAILS_PER_HOUR : undefined });
 
   // Fire-and-forget Telegram notification to the card owner.
-  void sendLeadTelegram({
+  if (notify) void sendLeadTelegram({
     ownerName: order.contactName,
     cardSlug: slug,
     orderId: order.id,
@@ -193,9 +178,10 @@ async function notifyCardOwner(args: {
   parsed: z.infer<typeof LeadInputSchema>;
   source: ReturnType<typeof readSourceFromSearchParams>;
   slug: string;
+  pauseAfter?: number;
 }) {
   try {
-    const { order, parsed, source, slug } = args;
+    const { order, parsed, source, slug, pauseAfter } = args;
     const locale = normalizeLocale(order.locale);
     const { subject, html, text } = renderLeadNotification(
       {
@@ -217,6 +203,7 @@ async function notifyCardOwner(args: {
           event: source.event,
           location: source.location,
         },
+        pauseAfter,
       },
       locale,
     );

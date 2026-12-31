@@ -17,8 +17,10 @@
 
 import { ImageResponse } from "next/og";
 import { prisma } from "@/lib/prisma";
+import type { CardOrder } from "@/generated/prisma";
+import { drawnOnce } from "@/lib/cards/drawn-once";
 import { CardDataSchema } from "@/lib/validation";
-import { absoluteAssetUrl } from "@/lib/storage";
+import { loadOwnPicture, pictureDataUrl } from "@/lib/own-picture";
 import { getSiteUrl } from "@/lib/stripe";
 import { renderQr } from "@/lib/qr/styled-server";
 import { publicCardDisplayFor, publicCardUrlFor } from "@/lib/card-host";
@@ -44,7 +46,7 @@ interface SavedQrStyle {
 }
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: { slug: string } }
 ) {
   const order = await prisma.cardOrder.findUnique({
@@ -53,7 +55,10 @@ export async function GET(
   if (!order || !canPublishCardPreview(order)) {
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   }
+  return drawnOnce(req, ["story.png", order.id, order.updatedAt], () => draw(order, params.slug));
+}
 
+async function draw(order: CardOrder, slug: string): Promise<Response> {
   const parsed = CardDataSchema.safeParse(order.cardData);
   const name = parsed.success ? parsed.data.name : order.contactName;
   const title = parsed.success ? parsed.data.title ?? "" : "";
@@ -63,15 +68,12 @@ export async function GET(
   const primary = order.brandPrimaryHex ?? FALLBACK_PRIMARY;
   const accent = order.brandAccentHex ?? FALLBACK_ACCENT;
 
-  const siteUrl = getSiteUrl();
-  const photoUrl = order.photoPath
-    ? absoluteAssetUrl(order.photoPath, siteUrl)
-    : null;
+  const photoUrl = pictureDataUrl(await loadOwnPicture(order.photoPath, getSiteUrl()));
 
   // Canonical opsolid.de/c/<slug> unless a verified NEXT_PUBLIC_CARD_HOST is
   // set — see src/lib/card-host.ts for why the bare subdomain fallback broke.
-  const cardUrl = publicCardUrlFor(params.slug);
-  const cardDisplay = publicCardDisplayFor(params.slug);
+  const cardUrl = publicCardUrlFor(slug);
+  const cardDisplay = publicCardDisplayFor(slug);
 
   // QR embedded as data URL — same approach as og.png so the image is
   // self-contained. Plain dark-on-white for maximum scanner compatibility.
@@ -309,12 +311,6 @@ export async function GET(
         </div>
       </div>
     ),
-    {
-      width: WIDTH,
-      height: HEIGHT,
-      headers: {
-        "Cache-Control": "no-store, max-age=0",
-      },
-    }
+    { width: WIDTH, height: HEIGHT }
   );
 }

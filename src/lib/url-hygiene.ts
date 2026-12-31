@@ -17,11 +17,10 @@ export function canonicalPathname(pathname: string, isLocale: (s: string) => boo
 
 /**
  * Locale folders that hold app routes but no index page, with the children that exist. The bare folder
- * (/de/card) or an unknown child (/de/c/test) would render the not-found UI with status 200 (a soft 404).
+ * (/de/card) or an unknown child (/de/events/x/y) would render the not-found UI with status 200 (a soft 404).
  */
 const APP_FOLDERS: Record<string, RegExp> = {
-  "/c": /^\/c\/preview$/,
-  "/card": /^\/card\/(new|(edit|manage)\/[^/]+)$/,
+  "/card": /^\/card\/(edit|manage)\/[^/]+$/,
   "/events": /^\/events\/[^/]+$/,
   "/marketing": /^\/marketing\/(confirm|unsubscribe)$/,
 };
