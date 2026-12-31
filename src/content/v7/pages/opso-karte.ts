@@ -169,7 +169,7 @@ const de: PageDef = {
   cta: {
     label: "OpSo",
     h: "Die digitale Karte gibt es schon",
-    p: "OpSo ist kostenlos im App Store und bei Google Play, noch nicht in den USA und der Türkei. Die NFC-Karte öffnet später genau diese Karte.",
+    p: "OpSo ist kostenlos im App Store und bei Google Play, noch nicht in den USA, in Großbritannien und der Türkei. Die NFC-Karte öffnet später genau diese Karte.",
     primary: { label: "Zur OpSo App", to: "opso" },
   },
 };
@@ -330,7 +330,7 @@ const en: PageDef = {
   cta: {
     label: "OpSo",
     h: "The digital card is already here",
-    p: "OpSo is free in the App Store and on Google Play, not yet in the USA and Turkey. The NFC card will open exactly that card.",
+    p: "OpSo is free in the App Store and on Google Play, not yet in the USA, the UK and Turkey. The NFC card will open exactly that card.",
     primary: { label: "To the OpSo app", to: "opso" },
   },
 };
@@ -491,7 +491,7 @@ const tr: PageDef = {
   cta: {
     label: "OpSo",
     h: "Dijital kart zaten var",
-    p: "OpSo, App Store'da ve Google Play'de ücretsiz; henüz ABD'de ve Türkiye'de yok. NFC kart ileride tam olarak bu kartı açacak.",
+    p: "OpSo, App Store'da ve Google Play'de ücretsiz; henüz ABD'de, Birleşik Krallık'ta ve Türkiye'de yok. NFC kart ileride tam olarak bu kartı açacak.",
     primary: { label: "OpSo uygulamasına git", to: "opso" },
   },
 };

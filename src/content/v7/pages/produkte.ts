@@ -15,7 +15,7 @@ import type { Block, L3, PageDef, PageSet, Picture } from "../types";
 import { APP_STORE, OPSO_SOFTWARE, PLAY } from "./opso";
 
 const RENDER = "/img/v7/werkstatt/render";
-const SCREEN = { w: 328, h: 710 } as const;
+const SCREEN = { w: 328, h: 710, ground: "#f5f4ef" } as const;
 const app = (loc: L3, n: string) => `/img/v7/opso/app/${loc}-${n}.webp`;
 const STORE_SHOWN = { apple: "apps.apple.com/app/id6826541629", play: "play.google.com/store/apps/details?id=de.opsolid.verso" } as const;
 
@@ -36,8 +36,8 @@ function heroPic(alt: string, etikett: string): Picture {
 }
 
 function phones(loc: L3, alts: [string, string, string], captions: [string, string, string]) {
-  return (["02-share", "06-contacts", "07-editor"] as const).map((n, i) => ({
-    img: { src: app(loc, n), ...SCREEN, alt: alts[i] },
+  return (["share", "contacts", "design"] as const).map((n, i) => ({
+    img: { src: app(loc, n), ...SCREEN, ...(n === "share" ? { ground: "#17130f" } : {}), alt: alts[i] },
     caption: captions[i],
   }));
 }
@@ -66,11 +66,11 @@ const deBlocks: Block[] = [
     phones: phones(
       "de",
       [
-        "OpSo App: Teilen-Bildschirm mit QR-Code und den Reitern Antippen und NFC-Karte (Demodaten)",
-        "OpSo App: Kontaktliste mit Lead-Status und Notizen (Demodaten)",
-        "OpSo App: Karteneditor mit Vorlagen, Farben und Schriften (Demodaten)",
+        "OpSo App: Teilen-Bildschirm mit QR-Code, Link und den Reitern QR und NFC-Karte (Demodaten)",
+        "OpSo App: Kontaktliste mit Lead-Status und dem Ort des Treffens (Demodaten)",
+        "OpSo App: Karteneditor mit Vorschaubildern für den Seitenaufbau (Demodaten)",
       ],
-      ["Teilen per QR-Code, Antippen, NFC", "Kontakte mit Lead-Status", "Karteneditor mit Live-Vorschau"],
+      ["Teilen per QR-Code, Link oder NFC-Karte", "Kontakte mit Lead-Status", "Karteneditor: Seitenaufbau wählen"],
     ),
     phonesEtikett: "App-Screens · unbearbeitet, Demodaten",
     ground: "sheet",
@@ -181,11 +181,11 @@ const enBlocks: Block[] = [
     phones: phones(
       "en",
       [
-        "OpSo app: share screen with a QR code and the tabs Tap and NFC card (demo data)",
-        "OpSo app: contacts list with lead status and notes (demo data)",
-        "OpSo app: card editor with templates, colours and fonts (demo data)",
+        "OpSo app: share screen with a QR code, the link and the tabs QR and NFC card (demo data)",
+        "OpSo app: contacts list with lead status and where you met (demo data)",
+        "OpSo app: card editor with previews of the page structure (demo data)",
       ],
-      ["Share by QR code, tap or NFC", "Contacts with lead status", "Card editor with live preview"],
+      ["Share by QR code, link or NFC card", "Contacts with lead status", "Card editor: choose the structure"],
     ),
     phonesEtikett: "App screens · unedited, demo data",
     ground: "sheet",
@@ -296,11 +296,11 @@ const trBlocks: Block[] = [
     phones: phones(
       "tr",
       [
-        "OpSo uygulaması: karekod ile Dokun ve NFC kart sekmelerini gösteren paylaşma ekranı (demo veri)",
-        "OpSo uygulaması: durum etiketleri ve notlarla kişi listesi (demo veri)",
-        "OpSo uygulaması: şablon, renk ve yazı tipleriyle kart editörü (demo veri)",
+        "OpSo uygulaması: karekod, bağlantı ve QR ile NFC kart sekmelerini gösteren paylaşma ekranı (demo veri)",
+        "OpSo uygulaması: durum etiketi ve tanışılan yerle kişi listesi (demo veri)",
+        "OpSo uygulaması: sayfa yapısı önizlemeleriyle kart editörü (demo veri)",
       ],
-      ["Karekod, dokunma ya da NFC ile paylaşma", "Durum etiketli kişiler", "Canlı önizlemeli kart editörü"],
+      ["Karekod, bağlantı ya da NFC kartla paylaşma", "Durum etiketli kişiler", "Kart editörü: sayfa yapısını seçme"],
     ),
     phonesEtikett: "Uygulama ekranları · düzenlenmemiş, demo veri",
     ground: "sheet",

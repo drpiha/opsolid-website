@@ -2,7 +2,7 @@
  * Shared v7 strings: navigation, footer, breadcrumb labels, media labels, language hint.
  * German is the source; en/tr are idiomatic equivalents in full key parity.
  */
-import { SITE_UPDATED_ISO } from "@/lib/constants";
+import { siteUpdated } from "@/lib/v7-updated";
 import type { L3, PageKey } from "@/lib/v7-routes";
 
 /**
@@ -203,9 +203,9 @@ export const SITE_STR: Record<L3, SiteStrings> = {
 export const LANG_NAME: Record<L3, string> = { de: "Deutsch", en: "English", tr: "Türkçe" };
 export const LANG_SHORT: Record<L3, string> = { de: "DE", en: "EN", tr: "TR" };
 
-/** "29. Oktober 2026" / "29 October 2026" / "29 Ekim 2026" from SITE_UPDATED_ISO. */
+/** "29. Oktober 2026" / "29 October 2026" / "29 Ekim 2026": the newest date of any page. */
 export function standDate(locale: L3): string {
-  const d = new Date(SITE_UPDATED_ISO + "T00:00:00Z");
+  const d = new Date(siteUpdated() + "T00:00:00Z");
   const tag = locale === "de" ? "de-DE" : locale === "tr" ? "tr-TR" : "en-GB";
   return new Intl.DateTimeFormat(tag, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(d);
 }

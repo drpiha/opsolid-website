@@ -62,6 +62,14 @@ export function MediaFigure({ media, locale, className = "", priority }: { media
   } else if (media.kind === "image") {
     const sizes = media.frame === "phone" ? "(min-width: 1024px) 240px, 60vw" : "(min-width: 1024px) 720px, 100vw";
     if (media.frame === "browser") body = <BrowserFrame img={media.img} />;
+    else if (media.frame === "phone" && media.cut)
+      body = (
+        <div className="wk-phone-cut">
+          <span className="wk-ph" style={{ aspectRatio: `${media.img.w} / ${media.img.h}`, background: media.img.ground }}>
+            <Image src={media.img.src} width={media.img.w} height={media.img.h} alt={media.img.alt} priority={priority} />
+          </span>
+        </div>
+      );
     else if (media.frame === "phone") body = <div className="mx-auto w-[min(240px,62%)]"><PhoneFrame img={media.img} sizes={sizes} /></div>;
     else
       body = (

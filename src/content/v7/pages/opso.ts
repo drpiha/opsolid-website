@@ -1,16 +1,20 @@
 /**
- * OpSo page (pillar 3, our own product: iPhone app in the App Store since 2026-11-05 (78 countries as of 2026-11-09);
- * Android public on Google Play since 2026-11-09 in the EU/EEA, Switzerland and the UK). German is the source. This page keeps the owner-approved
+ * OpSo page (pillar 3, our own product: iPhone app in the App Store since 2026-11-05, Android public on Google Play since
+ * 2026-11-09). Countries, checked 2026-12-31: the EU, Norway, Iceland, Switzerland and more on both stores; not the USA and
+ * Turkey, and since 2026-11-30 not the UK. The page gives no number of countries, because a number goes out of date.
+ * German is the source. This page keeps the owner-approved
  * "du" voice of the previous OpSo page (PR #53); the rest of the site uses "Sie". Only features that exist now.
- * Images: the app screens are the real screens (demo data) cropped to the screen area from public/img/opso/<locale>/;
- * the four example cards are captures of fictional profiles with AI-generated portraits; the NFC card render is our
- * own 3D concept render (not AI-generated). The NFC card shows no price anywhere (owner decision 78, 2026-11-15).
+ * Images: the app screens are captures of the iPhone app 1.6.0 in the simulator (invented people, no portraits), files at
+ * twice the declared size; the QR code on the share screen is real and opens the example card of Felix Berger;
+ * the four example cards are captures of our public sample cards (fictional profiles, no portraits since 2026-12-31;
+ * the pictures on three of them are our own renders, not AI-generated), one set in German and one in English; the NFC
+ * card render is our own 3D concept render (not AI-generated). The NFC card shows no price anywhere (owner decision 78, 2026-11-15).
  */
 import type { L3, PageDef, PageSet } from "../types";
 
-/** Public App Store listing (storefronts: EU/EEA, Switzerland, UK). Reused by the Produkte page. */
+/** Public App Store listing. Reused by the Produkte page. */
 export const APP_STORE = "https://apps.apple.com/app/id6826541629" as const;
-/** Public Google Play listing (live since 2026-11-09: EU/EEA, Switzerland, UK; more countries in Google review). Reused by the Produkte page. */
+/** Public Google Play listing (live since 2026-11-09). Reused by the Produkte page. */
 export const PLAY = "https://play.google.com/store/apps/details?id=de.opsolid.verso" as const;
 
 /** The product's own site. Its start page has an address of its own in German; the other one can be switched to Turkish. */
@@ -19,18 +23,25 @@ const PRODUCT_SITE = { de: "https://card.opsolid.de/de", en: "https://card.opsol
 const FAIR_GUIDE = "https://card.opsolid.de/de/messe" as const;
 
 const APP = (loc: L3, n: string) => `/img/v7/opso/app/${loc}-${n}.webp`;
-const SCREEN = { w: 328, h: 710 } as const;
-const CARD = { w: 390, h: 844 } as const;
-const SCREEN_KEYS = ["01-create", "02-share", "03-recipient", "04-fairs", "05-messages", "06-contacts", "07-editor", "08-privacy"] as const;
-const CARD_FILES = ["clara-weber", "james-bennett", "maya-collins", "felix-berger"] as const;
+/** The ground is the paper of the app: a light screen must not flash dark while it loads. Only the share screen is dark. */
+const SCREEN = { w: 328, h: 710, ground: "#f5f4ef" } as const;
+const SHARE_GROUND = "#17130f";
+/** The picture at the top: the home screen from the top to the empty band under its two buttons (960 x 1218 px). */
+const HOME = { w: 480, h: 609, ground: "#f5f4ef" } as const;
+const CARD = { w: 390, h: 847 } as const;
+/** The home screen is the picture at the top of the page, so the row starts with what comes next: share, note, follow up. */
+const SCREEN_KEYS = ["share", "contacts", "followup", "fairs", "chat", "design"] as const;
+/** Felix first: his black card is the standard look of a new card (since 2026-12-29). */
+const CARD_FILES = ["felix-berger", "clara-weber", "james-bennett", "maya-collins"] as const;
+const CARD_GROUND = { "felix-berger": "#f5f4ef", "clara-weber": "#faf3e9", "james-bennett": "#111a26", "maya-collins": "#2a1a3d" } as const;
 
 function screens(loc: L3, alts: string[], captions: string[]) {
-  return SCREEN_KEYS.map((k, i) => ({ img: { src: APP(loc, k), ...SCREEN, alt: alts[i] }, caption: captions[i] }));
+  return SCREEN_KEYS.map((k, i) => ({ img: { src: APP(loc, k), ...SCREEN, ...(k === "share" ? { ground: SHARE_GROUND } : {}), alt: alts[i] }, caption: captions[i] }));
 }
 /** Each example card is a real published card (noindex, .example e-mail) at opso.cc/opso-demo-<name>; the link is the proof. */
-function cards(alts: string[], captions: [string, string][], live: string) {
+function cards(lang: "de" | "en", alts: string[], captions: [string, string][], live: string) {
   return CARD_FILES.map((f, i) => ({
-    img: { src: `/img/v7/opso/cards/${f}.webp`, ...CARD, alt: alts[i] },
+    img: { src: `/img/v7/opso/cards/${lang}-${f}.webp`, ...CARD, ground: CARD_GROUND[f], alt: alts[i] },
     caption: captions[i][0],
     sub: captions[i][1],
     link: { label: live, href: `https://opso.cc/opso-demo-${f}` as const },
@@ -52,12 +63,13 @@ const de: PageDef = {
     lede: "OpSo ist die digitale Visitenkarte mit Kontaktliste. Du teilst deine Karte per QR-Code, NFC oder Link, notierst, wo ihr euch getroffen habt, und fasst rechtzeitig nach.",
     primary: { label: "Im App Store laden", href: APP_STORE },
     secondary: { label: "Auf Google Play laden", href: PLAY },
-    facts: ["iPhone: App Store. Android: Google Play", "Heute kostenlos, ohne Werbung", "Empfänger brauchen keine App", "Stand: 09.11.2026"],
+    facts: ["iPhone: App Store. Android: Google Play", "Heute kostenlos, ohne Werbung", "Empfänger brauchen keine App", "Stand: 31.12.2026"],
     media: {
       kind: "image",
-      img: { src: APP("de", "02-share"), ...SCREEN, alt: "OpSo-Teilen-Bildschirm mit QR-Code und den Reitern Antippen und NFC-Karte (Demodaten)" },
+      img: { src: APP("de", "home"), ...HOME, alt: "Startbildschirm von OpSo: schwarze Karte von Felix Berger mit Link, darunter Teilen und Bearbeiten (Demodaten)" },
       frame: "phone",
-      caption: "Teilen-Bildschirm der Android-App, Demodaten",
+      cut: true,
+      caption: "Startbildschirm der iPhone-App, Demodaten",
       fig: "0.1",
     },
   },
@@ -67,21 +79,22 @@ const de: PageDef = {
       id: "beispielkarten",
       label: "Beispielkarten",
       h: "Deine Webkarte, in deinem Stil",
-      lede: "Vier Beispiele, gebaut mit Layouts und Farben, die du im Karteneditor der App wählst. Mit deinem Foto und deinen Angaben wird daraus deine Karte. Jedes Beispiel ist live und öffnet sich im Browser, so wie beim Empfänger.",
+      lede: "Vier Beispiele. Schwarz wie bei Felix ist der Standard für neue Karten; andere Layouts und Farben wählst du im Karteneditor der App. Du trägst deine Angaben ein, ein Foto ist freiwillig. Jedes Beispiel ist live und öffnet sich im Browser, so wie beim Empfänger.",
       frame: "phone",
-      tag: "Beispiel · Musterkarten, Porträts KI-\u2060generiert, Namen erfunden",
+      tag: "Beispiel · Musterkarten, Namen erfunden, eigene 3D-Bilder",
       items: cards(
+        "de",
         [
-          "Beispielkarte Clara Weber, Architektin, in hellen Steintönen, mit KI-generiertem Porträt",
-          "Beispielkarte James Bennett, Unternehmensberater, in klassischem Navy, mit KI-generiertem Porträt",
-          "Beispielkarte Maya Collins, Markendesignerin, in Koralle und Violett, mit KI-generiertem Porträt",
-          "Beispielkarte Felix Berger, Produktdesigner, in frischem Mint, mit KI-generiertem Porträt",
+          "Beispielkarte Felix Berger, Produktdesigner: schwarze Visitenkarte mit kupferfarbenem Namen auf hellem Grund",
+          "Beispielkarte Clara Weber, Architektin, in hellen Steintönen, darauf ein Architekturmodell",
+          "Beispielkarte James Bennett, Unternehmensberater, in klassischem Navy, darauf Gewichte auf einer Waage",
+          "Beispielkarte Maya Collins, Markendesignerin, in Koralle und Violett, darauf ein Farbfächer",
         ],
         [
+          ["Felix Berger, Produktdesigner", "Schwarz & Kupfer"],
           ["Clara Weber, Architektin", "Helle Steintöne"],
           ["James Bennett, Unternehmensberater", "Klassisches Navy"],
           ["Maya Collins, Markendesignerin", "Koralle & Violett"],
-          ["Felix Berger, Produktdesigner", "Frisches Mint"],
         ],
         "Live-Karte ansehen",
       ),
@@ -129,30 +142,26 @@ const de: PageDef = {
       id: "bildschirme",
       label: "Bildschirme",
       h: "Die App, Bildschirm für Bildschirm",
-      lede: "Das sind echte Bildschirme aus der Android-App. Die gezeigten Personen und Firmen sind fiktive Demodaten.",
+      lede: "Das sind echte Bildschirme der iPhone-App. Die gezeigten Personen und Firmen sind fiktive Demodaten.",
       frame: "phone",
       tag: "App-Screens · unbearbeitet, Demodaten",
       items: screens(
         "de",
         [
-          "Karte erstellen: Name, Rolle und Firma, dann veröffentlichen",
-          "Teilen-Bildschirm mit QR-Code und den Reitern Antippen und NFC-Karte",
-          "Deine Karte im Browser des Empfängers, ein Tipp speichert den Kontakt",
-          "Messekalender mit Suche und der Schaltfläche Ich gehe hin",
-          "Ein Chat mit einem verbundenen Kontakt, mit Text und angehängter Datei",
-          "Kontaktliste mit Lead-Status, Notizen und Export als CSV oder vCard",
-          "Karteneditor mit Vorlagen, Farben und Schriften und Live-Vorschau",
-          "Datenschutz-Einstellungen: Öffentliches wählen, Daten exportieren oder löschen",
+          "Teilen-Bildschirm mit QR-Code, Link und den Reitern QR und NFC-Karte",
+          "Kontaktliste mit Firma, Rolle, Lead-Status und dem Ort des Treffens",
+          "Kontakt mit dem Bereich Nachfassen: kennengelernt bei der ORGATEC, Erinnerung am 7. Januar 2027, Follow-up senden",
+          "Messekalender mit Terminen und der Schaltfläche Ich gehe hin",
+          "Ein Chat mit einem verbundenen Kontakt, mit Text, Foto und einer weitergegebenen Karte",
+          "Karteneditor, Reiter Design, mit Vorschaubildern für den Seitenaufbau",
         ],
         [
-          "Karte erstellen",
-          "Teilen per QR-Code, Antippen, NFC",
-          "Deine Karte beim Empfänger",
+          "Teilen per QR-Code, Link oder NFC-Karte",
+          "Kontakte mit Lead-Status",
+          "Erinnerung und Follow-up",
           "Messekalender",
           "Chat mit verbundenem Kontakt",
-          "Kontakte mit Lead-Status",
-          "Karteneditor mit Live-Vorschau",
-          "Datenschutz-Einstellungen",
+          "Karteneditor: Seitenaufbau wählen",
         ],
       ),
     },
@@ -169,7 +178,7 @@ const de: PageDef = {
         {
           tag: "Kontakte",
           h: "„Wo wir uns trafen“",
-          p: "Notizen, Lead-Status (heiß, warm, VIP) und der Ort des Treffens in einer durchsuchbaren Liste.",
+          p: "Notizen, Lead-Status (heiß, warm, kalt, VIP) und der Ort des Treffens in einer durchsuchbaren Liste.",
         },
         { tag: "Nachfassen", h: "Follow-up-Erinnerungen", p: "Eine Erinnerung pro Kontakt und eine fertige Follow-up-Nachricht zum Anpassen und Senden." },
         {
@@ -235,13 +244,14 @@ const de: PageDef = {
       t: "spec",
       id: "verfuegbarkeit",
       label: "Verfügbarkeit",
-      footnote: "Stand: 09.11.2026.",
+      footnote: "Stand: 31.12.2026.",
       h: "Wo es OpSo gibt",
-      lede: "OpSo gibt es für das iPhone im App Store und für Android bei Google Play. Kostenlos. Noch nicht in den USA und der Türkei.",
-      cta: { label: "Auf Google Play laden", href: PLAY },
+      lede: "OpSo gibt es für das iPhone im App Store und für Android bei Google Play. Kostenlos.",
+      cta: { label: "Im App Store laden", href: APP_STORE },
+      cta2: { label: "Auf Google Play laden", href: PLAY },
       rows: [
-        ["iPhone", "Kostenlos im App Store, erhältlich in 78 Ländern, darunter die EU/der EWR, die Schweiz und Großbritannien. Noch nicht in den USA und der Türkei."],
-        ["Android", "Kostenlos bei Google Play, erhältlich in der EU/im EWR, in der Schweiz und in Großbritannien; weitere Länder sind bei Google in der Prüfung. Noch nicht in den USA und der Türkei."],
+        ["Erhältlich", "In der EU, in Norwegen, Island, der Schweiz und weiteren Ländern."],
+        ["Noch nicht", "In den USA, in Großbritannien, der Türkei und einigen anderen Ländern."],
         ["Im Browser", "Jede veröffentlichte Karte öffnet sich im Browser, auch ohne App."],
         ["Eigene Domain", "Noch nicht. Karten werden unter opso.cc veröffentlicht."],
       ],
@@ -273,7 +283,7 @@ const de: PageDef = {
       },
       {
         q: "Gibt es OpSo fürs iPhone?",
-        a: "Ja. OpSo ist kostenlos im App Store, in der EU/im EWR, in der Schweiz und in Großbritannien (Stand: 09.11.2026). Deine Karte öffnet jeder mit iPhone auch ohne App im Browser.",
+        a: "Ja. OpSo ist kostenlos im App Store, in der EU, in Norwegen, Island, der Schweiz und weiteren Ländern (Stand: 31.12.2026), noch nicht in den USA, in Großbritannien und der Türkei. Deine Karte öffnet jeder mit iPhone auch ohne App im Browser.",
       },
       {
         q: "Was passiert mit meinen Daten?",
@@ -284,7 +294,7 @@ const de: PageDef = {
   cta: {
     label: "OpSo",
     h: "Probier OpSo aus",
-    p: "Fürs iPhone lädst du OpSo im App Store, für Android bei Google Play. Kostenlos. Noch nicht in den USA und der Türkei.",
+    p: "Fürs iPhone lädst du OpSo im App Store, für Android bei Google Play. Kostenlos. Noch nicht in den USA, in Großbritannien und der Türkei.",
     primary: { label: "Im App Store laden", href: APP_STORE },
     secondary: { label: "Auf Google Play laden", href: PLAY },
   },
@@ -314,12 +324,13 @@ const en: PageDef = {
     lede: "OpSo is the digital business card with a contact list. You share your card by QR code, NFC or link, note where you met, and follow up in time.",
     primary: { label: "Download on the App Store", href: APP_STORE },
     secondary: { label: "Get it on Google Play", href: PLAY },
-    facts: ["iPhone: App Store. Android: Google Play", "Free today, no ads", "Recipients need no app", "As of 9 Nov 2026"],
+    facts: ["Free today, no ads", "Recipients need no app", "Not yet in the USA or the UK", "As of 31 Dec 2026"],
     media: {
       kind: "image",
-      img: { src: APP("en", "02-share"), ...SCREEN, alt: "OpSo share screen with QR code and the tabs Tap and NFC card (demo data)" },
+      img: { src: APP("en", "home"), ...HOME, alt: "OpSo home screen: the black card of Felix Berger with its link, and the buttons Share and Edit (demo data)" },
       frame: "phone",
-      caption: "Share screen of the Android app, demo data",
+      cut: true,
+      caption: "Home screen of the iPhone app, demo data",
       fig: "0.1",
     },
   },
@@ -329,21 +340,22 @@ const en: PageDef = {
       id: "beispielkarten",
       label: "Example cards",
       h: "Your web card, in your own style",
-      lede: "Four examples, built with layouts and colours you pick in the app’s card editor. Add your photo and details and it becomes your card. Each example is live and opens in the browser, just as it does for a recipient.",
+      lede: "Four examples. Black, like Felix’s, is the default for new cards; other layouts and colours are yours to pick in the app’s card editor. You fill in your details; a photo is optional. Each example is live and opens in the browser, just as it does for a recipient.",
       frame: "phone",
-      tag: "Example · sample cards, AI-\u2060generated portraits, invented names",
+      tag: "Example · sample cards, invented names, our own 3D pictures",
       items: cards(
+        "en",
         [
-          "Example card of Clara Weber, architect, in light stone tones, with an AI-generated portrait",
-          "Example card of James Bennett, business consultant, in classic navy, with an AI-generated portrait",
-          "Example card of Maya Collins, brand designer, in coral and violet, with an AI-generated portrait",
-          "Example card of Felix Berger, product designer, in fresh mint, with an AI-generated portrait",
+          "Example card of Felix Berger, product designer: a black business card with the name in copper on a light ground",
+          "Example card of Clara Weber, architect, in light stone tones, showing an architectural model",
+          "Example card of James Bennett, business consultant, in classic navy, showing weights on a balance",
+          "Example card of Maya Collins, brand designer, in coral and violet, showing a colour fan",
         ],
         [
+          ["Felix Berger, product designer", "Black & copper"],
           ["Clara Weber, architect", "Light stone"],
           ["James Bennett, business consultant", "Corporate navy"],
           ["Maya Collins, brand designer", "Coral & violet"],
-          ["Felix Berger, product designer", "Fresh mint"],
         ],
         "View the live card",
       ),
@@ -390,30 +402,26 @@ const en: PageDef = {
       id: "bildschirme",
       label: "Screens",
       h: "The app, screen by screen",
-      lede: "These are real screens from the Android app. The people and companies shown are fictional demo data.",
+      lede: "These are real screens from the iPhone app. The people and companies shown are fictional demo data.",
       frame: "phone",
       tag: "App screens · unedited, demo data",
       items: screens(
         "en",
         [
-          "Create your card: name, role and company, then publish",
-          "Share screen with QR code and the tabs Tap and NFC card",
-          "Your card in the recipient’s browser with one tap to save the contact",
-          "Trade fair calendar with search and an I’m going button",
-          "A chat with a connected contact, with text and an attached file",
-          "Contacts list with lead status, notes and CSV or vCard export",
-          "Card editor with templates, colours and fonts and a live preview",
-          "Privacy settings: choose what is public, export or delete your data",
+          "Share screen with QR code, link and the tabs QR and NFC card",
+          "Contacts list with company, role, lead status and where you met",
+          "Contact with the follow-up section: met at ORGATEC, reminder on 7 January 2027, send follow-up",
+          "Trade fair calendar with dates and an I’m going button",
+          "A chat with a connected contact, with text, a photo and a card passed on",
+          "Card editor, Design tab, with previews of the page structure",
         ],
         [
-          "Create your card",
-          "Share by QR code, tap or NFC",
-          "Your card at the recipient’s end",
+          "Share by QR code, link or NFC card",
+          "Contacts with lead status",
+          "Reminder and follow-up",
           "Trade fair calendar",
           "Chat with a connected contact",
-          "Contacts with lead status",
-          "Card editor with live preview",
-          "Privacy settings",
+          "Card editor: choose the structure",
         ],
       ),
     },
@@ -430,7 +438,7 @@ const en: PageDef = {
         {
           tag: "Contacts",
           h: "“Where we met”",
-          p: "Notes, lead status (hot, warm, VIP) and the place you met, in one searchable list.",
+          p: "Notes, lead status (hot, warm, cold, VIP) and the place you met, in one searchable list.",
         },
         { tag: "Follow-up", h: "Follow-up reminders", p: "A reminder per contact and a ready follow-up message to adapt and send." },
         {
@@ -493,13 +501,14 @@ const en: PageDef = {
       t: "spec",
       id: "verfuegbarkeit",
       label: "Availability",
-      footnote: "As of 9 Nov 2026.",
+      footnote: "As of 31 Dec 2026.",
       h: "Where to get OpSo",
-      lede: "OpSo is in the App Store for iPhone and on Google Play for Android. Free. Not yet in the USA and Turkey.",
-      cta: { label: "Get it on Google Play", href: PLAY },
+      lede: "OpSo is in the App Store for iPhone and on Google Play for Android. Free.",
+      cta: { label: "Download on the App Store", href: APP_STORE },
+      cta2: { label: "Get it on Google Play", href: PLAY },
       rows: [
-        ["iPhone", "Free in the App Store, available in 78 countries, including the EU/EEA, Switzerland and the UK. Not yet in the USA and Turkey."],
-        ["Android", "Free on Google Play, available in the EU/EEA, Switzerland and the UK; more countries are in Google review. Not yet in the USA and Turkey."],
+        ["Available", "In the EU, Norway, Iceland, Switzerland and more countries."],
+        ["Not yet", "In the USA, the UK, Turkey and some other countries."],
         ["In the browser", "Any published card opens in a browser, no app needed."],
         ["Own domain", "Not yet. Cards are published at opso.cc."],
       ],
@@ -531,7 +540,7 @@ const en: PageDef = {
       },
       {
         q: "Can I get OpSo on my iPhone?",
-        a: "Yes. OpSo is free in the App Store in the EU/EEA, Switzerland and the UK (as of 9 Nov 2026). Anyone with an iPhone can also open your card in the browser without the app.",
+        a: "Yes. OpSo is free in the App Store in the EU, Norway, Iceland, Switzerland and more countries (as of 31 Dec 2026), not yet in the USA, the UK and Turkey. Anyone with an iPhone can also open your card in the browser without the app.",
       },
       {
         q: "What happens to my data?",
@@ -542,7 +551,7 @@ const en: PageDef = {
   cta: {
     label: "OpSo",
     h: "Try OpSo",
-    p: "On iPhone, get OpSo from the App Store; on Android, from Google Play. Free. Not yet in the USA and Turkey.",
+    p: "On iPhone, get OpSo from the App Store; on Android, from Google Play. Free. Not yet in the USA, the UK and Turkey.",
     primary: { label: "Download on the App Store", href: APP_STORE },
     secondary: { label: "Get it on Google Play", href: PLAY },
   },
@@ -572,12 +581,13 @@ const tr: PageDef = {
     lede: "OpSo, kişi listesi olan dijital kartvizit. Kartını karekod, NFC ya da bağlantıyla paylaşırsın, nerede tanıştığını not edersin ve zamanında takip edersin.",
     primary: { label: "App Store’dan indir", href: APP_STORE },
     secondary: { label: "Google Play’den indir", href: PLAY },
-    facts: ["iPhone: App Store. Android: Google Play", "Bugün ücretsiz, reklamsız", "Karşı tarafın uygulaması gerekmez", "Durum: 09.11.2026"],
+    facts: ["Bugün ücretsiz, reklamsız", "Karşı tarafın uygulaması gerekmez", "Türkiye’de henüz yok", "Güncelleme: 31.12.2026"],
     media: {
       kind: "image",
-      img: { src: APP("tr", "02-share"), ...SCREEN, alt: "Karekod ile Dokun ve NFC kart sekmelerini gösteren OpSo paylaşma ekranı (demo veri)" },
+      img: { src: APP("tr", "home"), ...HOME, alt: "OpSo ana ekranı: Felix Berger’in bağlantılı siyah kartı, altında Paylaş ve Düzenle düğmeleri (demo veri)" },
       frame: "phone",
-      caption: "Android uygulamasının paylaşma ekranı, demo veri",
+      cut: true,
+      caption: "Ana ekran (iPhone), demo veri",
       fig: "0.1",
     },
   },
@@ -587,21 +597,22 @@ const tr: PageDef = {
       id: "beispielkarten",
       label: "Örnek kartlar",
       h: "Web kartın, kendi tarzında",
-      lede: "Uygulamanın kart düzenleyicisinde seçtiğin düzen ve renklerle hazırlanmış dört örnek. Fotoğrafını ve bilgilerini eklediğinde senin kartın olur. Her örnek canlı; alıcıda olduğu gibi tarayıcıda açılır.",
+      lede: "Dört örnek. Yeni kartların standart görünümü Felix’inki gibi siyah; başka düzen ve renkleri uygulamanın kart düzenleyicisinde seçersin. Bilgilerini sen girersin, fotoğraf isteğe bağlı. Her örnek canlı; alıcıda olduğu gibi tarayıcıda açılır.",
       frame: "phone",
-      tag: "Örnek · tanıtım kartları, portreler yapay zeka ile üretildi, isimler kurgusal",
+      tag: "Örnek · tanıtım kartları, isimler kurgusal, kendi 3B görsellerimiz",
       items: cards(
+        "en",
         [
-          "Mimar Clara Weber’in açık taş tonlarındaki örnek kartı, yapay zeka ile üretilmiş portreyle",
-          "Danışman James Bennett’in klasik lacivert örnek kartı, yapay zeka ile üretilmiş portreyle",
-          "Marka tasarımcısı Maya Collins’in mercan ve mor örnek kartı, yapay zeka ile üretilmiş portreyle",
-          "Ürün tasarımcısı Felix Berger’in ferah nane yeşili örnek kartı, yapay zeka ile üretilmiş portreyle",
+          "Ürün tasarımcısı Felix Berger’in örnek kartı: açık zeminde, adı bakır renginde yazılmış siyah kartvizit",
+          "Mimar Clara Weber’in açık taş tonlarındaki örnek kartı, üzerinde bir mimari maket",
+          "Danışman James Bennett’in klasik lacivert örnek kartı, üzerinde terazide duran ağırlıklar",
+          "Marka tasarımcısı Maya Collins’in mercan ve mor örnek kartı, üzerinde bir renk yelpazesi",
         ],
         [
+          ["Felix Berger, ürün tasarımcısı", "Siyah ve bakır"],
           ["Clara Weber, mimar", "Açık taş tonları"],
           ["James Bennett, danışman", "Klasik lacivert"],
           ["Maya Collins, marka tasarımcısı", "Mercan ve mor"],
-          ["Felix Berger, ürün tasarımcısı", "Ferah nane"],
         ],
         "Canlı kartı aç",
       ),
@@ -618,7 +629,7 @@ const tr: PageDef = {
         { h: "Fuar ziyaretçileri", p: "Bir günde çok sohbet edersin; sonra kimin ne istediğini hâlâ bilirsin." },
         { h: "Küçük fuar katılımcıları", p: "Kartını paylaş, kişiyi kaydet, fuardan sonra takip et." },
         { h: "Serbest çalışanlar ve danışmanlar", p: "Her yerde gösterebileceğin tek bir kart ve seninle büyüyen bir liste." },
-        { h: "Serbest çalışanlar, hizmet sağlayıcılar ve yerel işletmeler", p: "Kâğıt kart destelerinin yerine bir bağlantı ve bir karekod." },
+        { h: "Kendi işini yapanlar, hizmet verenler ve yerel işletmeler", p: "Kâğıt kart destelerinin yerine bir bağlantı ve bir karekod." },
         { h: "Topluluk ve etkinlik organizatörleri", p: "Çok şey organize eden çok insanla tanışır; tüm kişiler için tek bir yer gerekir." },
       ],
     },
@@ -639,7 +650,7 @@ const tr: PageDef = {
         },
         {
           h: "Zamanında takip et",
-          p: "Bir hatırlatıcı kur ve hazır bir takip mesajı gönder; güzel bir sohbet standda bitmesin.",
+          p: "Bir hatırlatıcı kur ve hazır bir takip mesajı gönder; güzel bir sohbet stantta kalmasın.",
         },
       ],
     },
@@ -648,30 +659,26 @@ const tr: PageDef = {
       id: "bildschirme",
       label: "Ekranlar",
       h: "Uygulama, ekran ekran",
-      lede: "Bunlar Android uygulamasından gerçek ekranlar. Görünen kişiler ve şirketler kurgusal demo verisidir.",
+      lede: "Bunlar iPhone uygulamasından gerçek ekranlar. Görünen kişiler ve şirketler kurgusal demo verisidir.",
       frame: "phone",
       tag: "Uygulama ekranları · düzenlenmemiş, demo veri",
       items: screens(
         "tr",
         [
-          "Kartını oluştur: ad, unvan ve şirket, sonra yayınla",
-          "Karekod ile Dokun ve NFC kart sekmelerini gösteren paylaşma ekranı",
-          "Kartın alıcının tarayıcısında, tek dokunuşla kişi olarak kaydediliyor",
-          "Arama ve Gidiyorum düğmesiyle fuar takvimi",
-          "Bağlantıdaki bir kişiyle, yazı ve ekli dosyalı sohbet",
-          "Durum etiketleri, notlar ve CSV ya da vCard dışa aktarımıyla kişi listesi",
-          "Şablon, renk ve yazı tipleri ile canlı önizlemeli kart editörü",
-          "Gizlilik ayarları: neyin açık olacağını seç, verini indir ya da sil",
+          "Karekod, bağlantı ve QR ile NFC kart sekmelerini gösteren paylaşma ekranı",
+          "Şirket, unvan, durum etiketi ve tanışılan yeri gösteren kişi listesi",
+          "Kişinin Takip bölümü: tanışılan yer ORGATEC, 7 Ocak 2027 için hatırlatma, takip mesajı gönder",
+          "Tarihler ve Gidiyorum düğmesiyle fuar takvimi",
+          "Bağlantıdaki bir kişiyle yazı, fotoğraf ve iletilen bir kart içeren sohbet",
+          "Kart editörünün Tasarım sekmesi, sayfa yapısı önizlemeleriyle",
         ],
         [
-          "Kartını oluştur",
-          "Karekod, dokun ya da NFC ile paylaş",
-          "Kartın alıcıda",
-          "Fuar takvimi",
-          "Bağlantıdaki kişiyle sohbet",
+          "Karekod, bağlantı ya da NFC kartla paylaş",
           "Durum etiketli kişiler",
-          "Canlı önizlemeli kart editörü",
-          "Gizlilik ayarları",
+          "Hatırlatma ve takip",
+          "Fuar takvimi",
+          "Bağlantıda olduğun kişiyle sohbet",
+          "Kart editörü: sayfa yapısını seç",
         ],
       ),
     },
@@ -692,7 +699,7 @@ const tr: PageDef = {
         {
           tag: "Kişiler",
           h: "“Nerede tanıştık”",
-          p: "Notlar, durum etiketi (sıcak, ılık, VIP) ve tanışılan yer; aranabilir tek bir listede.",
+          p: "Notlar, durum etiketi (sıcak, ılık, soğuk, VIP) ve tanışılan yer; aranabilir tek bir listede.",
         },
         { tag: "Takip", h: "Takip hatırlatıcıları", p: "Kişi başına bir hatırlatıcı ve uyarlayıp gönderebileceğin hazır bir takip mesajı." },
         {
@@ -755,13 +762,14 @@ const tr: PageDef = {
       t: "spec",
       id: "verfuegbarkeit",
       label: "Uygulama durumu",
-      footnote: "Durum: 09.11.2026.",
+      footnote: "Güncelleme: 31.12.2026.",
       h: "OpSo’yu nereden alırsın",
-      lede: "OpSo, iPhone için App Store’da, Android için Google Play’de. Ücretsiz. ABD ve Türkiye’de henüz yok.",
-      cta: { label: "Google Play’den indir", href: PLAY },
+      lede: "OpSo, iPhone için App Store’da, Android için Google Play’de. Ücretsiz.",
+      cta: { label: "App Store’dan indir", href: APP_STORE },
+      cta2: { label: "Google Play’den indir", href: PLAY },
       rows: [
-        ["iPhone", "App Store’da ücretsiz; AB/AEA, İsviçre ve Birleşik Krallık dahil 78 ülkede indirilebilir. ABD ve Türkiye’de henüz yok."],
-        ["Android", "Google Play’de ücretsiz; AB/AEA, İsviçre ve Birleşik Krallık’ta indirilebilir, başka ülkeler Google incelemesinde. ABD ve Türkiye’de henüz yok."],
+        ["İndirilebilir", "AB, Norveç, İzlanda, İsviçre ve başka ülkelerde."],
+        ["Henüz yok", "ABD, Birleşik Krallık, Türkiye ve bazı başka ülkelerde."],
         ["Tarayıcıda", "Yayınlanmış her kart tarayıcıda açılır, uygulama gerekmez."],
         ["Kendi alan adın", "Henüz değil. Kartlar opso.cc altında yayınlanır."],
       ],
@@ -793,7 +801,7 @@ const tr: PageDef = {
       },
       {
         q: "OpSo’yu iPhone’umda kullanabilir miyim?",
-        a: "Evet. OpSo App Store’da ücretsiz: AB/AEA, İsviçre ve Birleşik Krallık’ta (durum: 09.11.2026). iPhone’u olan herkes kartını uygulama olmadan tarayıcıda da açabilir.",
+        a: "Evet. OpSo App Store’da ücretsiz: AB, Norveç, İzlanda, İsviçre ve başka ülkelerde (durum: 31.12.2026); ABD, Birleşik Krallık ve Türkiye’de henüz yok. iPhone’u olan herkes kartını uygulama olmadan tarayıcıda da açabilir.",
       },
       {
         q: "Verilerime ne olur?",
@@ -804,7 +812,7 @@ const tr: PageDef = {
   cta: {
     label: "OpSo",
     h: "OpSo’yu dene",
-    p: "iPhone için OpSo’yu App Store’dan, Android için Google Play’den indir. Ücretsiz. ABD ve Türkiye’de henüz yok.",
+    p: "iPhone için OpSo’yu App Store’dan, Android için Google Play’den indir. Ücretsiz. ABD, Birleşik Krallık ve Türkiye’de henüz yok.",
     primary: { label: "App Store’dan indir", href: APP_STORE },
     secondary: { label: "Google Play’den indir", href: PLAY },
   },
