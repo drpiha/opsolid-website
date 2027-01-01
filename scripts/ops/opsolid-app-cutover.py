@@ -50,6 +50,10 @@ LEGACY_PREDECESSORS = {
 }
 # Per-start network endpoint values; a restarted container receives new ones.
 ENDPOINT_FIELDS = {"EndpointID", "IPAddress", "IPPrefixLen", "Gateway", "GlobalIPv6Address", "GlobalIPv6PrefixLen", "IPv6Gateway", "MacAddress"}
+# Measured after the 2026-12-29 host reboot: Docker reports these lists, when they
+# are not set, as null before a restart and as [] after it. Only null and [] are
+# equal here; a configured DNS value or any other null still counts as drift.
+UNSET_DNS_LISTS = frozenset({"Dns", "DnsOptions", "DnsSearch"})
 # Reviewed host moves: packet -> {"env_copy": the .env the packet recorded,
 # "env_keys": the credential keys rotated in .env}. Such a packet, and only as a
 # predecessor, may show what a move does: app and database recreated from the
@@ -177,7 +181,8 @@ def restarted_database(container):
     # changes its start time and network endpoint; everything else must match.
     networks = {name: {key: value for key, value in net.items() if key not in ENDPOINT_FIELDS}
                 for name, net in container["NetworkSettings"]["Networks"].items()}
-    return {**{key: container[key] for key in ("Id", "Image", "Config", "HostConfig", "Mounts")}, "Networks": networks}
+    host = {key: [] if key in UNSET_DNS_LISTS and value is None else value for key, value in container["HostConfig"].items()}
+    return {**{key: container[key] for key in ("Id", "Image", "Config", "Mounts")}, "HostConfig": host, "Networks": networks}
 
 def moved_database(container):
     # The same database recreated on a new host by Compose: a new Id, hostname,

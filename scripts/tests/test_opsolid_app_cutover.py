@@ -453,6 +453,28 @@ class ExistingRuntimeContracts(unittest.TestCase):
                     with self.subTest(drift=drift), self.assertRaisesRegex(cutover.backup.ProofError, "predecessor_database_drift"):
                         cutover.predecessor_config(reference, current, changed)
 
+    def test_restarted_database_may_report_unset_dns_lists_as_empty(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder).resolve()
+            state, _, current, database, config_value = self.fixture(root)
+            database["HostConfig"].update(Dns=None, DnsOptions=None, DnsSearch=None, CapAdd=None)
+            snapshot = json.loads((state/"snapshot.json").read_text())
+            snapshot["baseline"]["database"] = database
+            (state/"snapshot.json").write_text(json.dumps(snapshot), encoding="utf-8")
+            self.manifest(state)
+            reference = {"state": str(state), "manifest_sha256": cutover.role.digest_file(state/"manifest.json")}
+            restarted = copy.deepcopy(database)
+            restarted["State"]["StartedAt"] = "after-host-reboot"
+            restarted["HostConfig"].update(Dns=[], DnsOptions=[], DnsSearch=[])
+            self.assertNotEqual(cutover.backup.fingerprint(restarted), cutover.backup.fingerprint(database))
+            with patch.object(cutover.backup, "BASE", root), patch.object(cutover.backup, "secure_path"), patch.object(cutover, "original_hashes", return_value={"source": "unchanged"}), patch.object(cutover, "run", return_value=json.dumps(config_value).encode()):
+                self.assertEqual(cutover.predecessor_config(reference, current, restarted), config_value)
+                for drift in ({"Dns": ["198.51.100.1"]}, {"DnsOptions": ["ndots:1"]}, {"DnsSearch": ["example.test"]}, {"Dns": ""}, {"CapAdd": []}, {"CapAdd": ["SYS_ADMIN"]}, {"Privileged": True}):
+                    changed = copy.deepcopy(restarted)
+                    changed["HostConfig"].update(drift)
+                    with self.subTest(drift=drift), self.assertRaisesRegex(cutover.backup.ProofError, "predecessor_database_drift"):
+                        cutover.predecessor_config(reference, current, changed)
+
     def moved_fixture(self, root):
         """The pinned packet after a host move: recreated containers and a rotated .env."""
         state, _, current, database, base = self.fixture(root)
