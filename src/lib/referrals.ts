@@ -14,6 +14,7 @@
 // =============================================================================
 
 import { prisma } from "@/lib/prisma";
+import { canPublishCardPreview } from "@/lib/card-share-visibility";
 
 // 6-char alphanumeric — uppercase letters + digits. ~36^6 = 2.2B keyspace,
 // collision-free at any plausible MAU. Visually distinct: no I/O/0 to avoid
@@ -108,11 +109,9 @@ export async function resolveReferrerByRef(
     const slug = trimmed.toLowerCase();
     const card = await prisma.cardOrder.findUnique({
       where: { slug },
-      select: { userId: true, status: true },
+      select: { userId: true, slug: true, status: true, visibility: true, cardData: true },
     });
-    if (card && card.status === "PUBLISHED" && card.userId) {
-      return card.userId;
-    }
+    if (card?.userId && canPublishCardPreview(card)) return card.userId;
   }
 
   return null;

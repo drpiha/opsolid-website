@@ -40,6 +40,7 @@ function harness({ env = smtpEnv, delivery = async () => ({ ok: true }), realEma
       if (id === '@/lib/email/shell') return load('src/lib/email/shell.ts');
       if (id === '@/lib/contact-guard') return load('src/lib/contact-guard.ts');
       if (id === '@/lib/contact-ack') return load('src/lib/contact-ack.ts');
+      if (id === '@/lib/auth/rate-limit' || id === '@/lib/opso-web/auth-ip-proof') return load(`src/lib/${id.slice(6)}.ts`);
       if (id === '@/lib/email/ack-logo') return load('src/lib/email/ack-logo.ts');
       if (id === '@/lib/constants') return load('src/lib/constants.ts');
       if (id === 'react') return { useState(initial) {
@@ -49,9 +50,7 @@ function harness({ env = smtpEnv, delivery = async () => ({ ok: true }), realEma
       } };
       if (id === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (id === '@/context/LocaleContext') return { useLocale: () => ({ t: locale }), useLocaleBase: () => ({ locale: 'de', setLocale() {} }) };
-      if (id === '@/components/shared/Icon') return { Icon: 'icon' };
       if (id === '@/components/shared/LocaleLink') return { LocaleLink: 'a' };
-      if (id === './ContactChannels') return { ContactChannels: 'contact-channels' };
       if (id === '@sentry/nextjs') return { captureException: (...args) => sentry.push(args) };
       if (id === 'nodemailer') return { __esModule: true, default: { createTransport: (options) => {
         if (smtpSetup) smtpSetup();
@@ -224,6 +223,21 @@ test('rate-limited requests do not consume request bodies', async () => {
   assert.equal(h.deliveries.length, 0);
 });
 
+test('visitors who send slowly do not keep another one out', async () => {
+  const waits = [];
+  const h = harness({ delivery: () => new Promise((resolve) => waits.push(resolve)) });
+  const from = (ip) => h.post(valid, { headers: { 'x-forwarded-for': ip, 'x-real-ip': ip } });
+  const slow = Array.from({ length: 60 }, (_, i) => from(`192.0.2.${i % 30}`));
+  for (let i = 0; i < 90 && waits.length < 60; i++) await Promise.resolve();
+  assert.equal(waits.length, 60);
+  assert.equal((await from('192.0.2.1')).status, 429, 'two at a time for each');
+  const other = from('203.0.113.9');
+  for (let i = 0; i < 90 && waits.length < 61; i++) await Promise.resolve();
+  waits.forEach((resolve) => resolve({ ok: true, messageId: 'synthetic' }));
+  assert.equal((await other).status, 200);
+  await Promise.all(slow);
+});
+
 test('actual route limits concurrent sends and releases permits after failure', async () => {
   const waits = [];
   const h = harness({ delivery: () => new Promise((resolve) => waits.push(resolve)) });
@@ -328,11 +342,9 @@ function descendants(node) {
   return [node, ...descendants(node.props?.children)];
 }
 
-test('actual form components (v4 contact form, OpSo custom request) submit their honeypot, with no UI-copy replacement', async () => {
-  const customCopy = { options: [], channels: { labels: {} }, form: { teamSizeOptions: [] } };
+test('the actual contact form submits its honeypot, with no UI-copy replacement', async () => {
   const cases = [
     ['src/components/v4/ContactForm4.tsx', 'ContactForm4', [], undefined],
-    ['src/components/products/digital-card/CustomRequestSection.tsx', 'CustomRequestSection', ['Demo Visitor', 'visitor@example.test', '', '', '', 'Synthetic inquiry', true], { v2: { digitalCard: { customRequest: customCopy } } }],
   ];
   for (const [file, component, componentState, locale] of cases) {
     const h = harness({ componentState, locale, httpResponse: () => ({ ok: true }) });

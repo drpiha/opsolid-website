@@ -13,7 +13,7 @@ import { prisma } from "@/lib/prisma";
 import { completeText } from "@/lib/inbox/ai/claude";
 import type { PlaybookTemplate } from "../types";
 
-const DEFAULT_KEYWORDS_RE = /(quote|quotation|teklif|angebot|anfrage|rfq)\b/i;
+const DEFAULT_KEYWORDS = ["quote", "quotation", "teklif", "angebot", "anfrage", "rfq"];
 
 interface PriceListEntry {
   sku: string;
@@ -23,7 +23,7 @@ interface PriceListEntry {
 }
 
 interface PlaybookConfig {
-  matchKeywords?: string[]; // regex strings combined with OR
+  matchKeywords?: string[]; // plain words, one of them must be in the text
   priceList?: PriceListEntry[];
 }
 
@@ -47,10 +47,9 @@ export const emailToQuoteDraft: PlaybookTemplate = {
     if (!text.trim()) return { summary: "skipped — empty body" };
 
     const config = (playbook.triggerConfig ?? {}) as PlaybookConfig;
-    const keywords = config.matchKeywords?.length
-      ? new RegExp(`\\b(${config.matchKeywords.join("|")})\\b`, "i")
-      : DEFAULT_KEYWORDS_RE;
-    if (!keywords.test(text)) {
+    const own = Array.isArray(config.matchKeywords) ? config.matchKeywords.slice(0, 50).map((word) => String(word).trim().toLowerCase()).filter(Boolean) : [];
+    const words = text.toLowerCase();
+    if (!(own.length ? own : DEFAULT_KEYWORDS).some((word) => words.includes(word))) {
       return { summary: "skipped — no RFQ keyword match" };
     }
 

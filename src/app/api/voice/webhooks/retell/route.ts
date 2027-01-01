@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as Sentry from "@sentry/nextjs";
+import { smallText } from "@/lib/small-body";
 import { prisma } from "@/lib/prisma";
 import { getVoiceProvider } from "@/lib/voice/provider";
 import {
@@ -31,13 +32,8 @@ export const runtime = "nodejs";
 // -----------------------------------------------------------------------------
 
 export async function POST(req: NextRequest) {
-  let rawBody: string;
-  try {
-    rawBody = await req.text();
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { area: "voice-webhook", provider: "retell", step: "read-body" },
-    });
+  const rawBody = await smallText(req, 4 * 1024 * 1024);
+  if (rawBody === null) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 

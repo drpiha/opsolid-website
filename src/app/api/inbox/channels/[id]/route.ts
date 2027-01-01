@@ -9,7 +9,8 @@
 
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { AuthError, requireUser } from "@/lib/auth/require-user";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { AuthError } from "@/lib/auth/require-user";
 import { prisma } from "@/lib/prisma";
 import {
   deleteChannelForUser,
@@ -33,7 +34,7 @@ export async function PATCH(
 ) {
   let user;
   try {
-    user = await requireUser(req);
+    user = await requireAdmin(req);
   } catch (err) {
     if (err instanceof AuthError) return err.toResponse();
     throw err;
@@ -67,7 +68,7 @@ export async function DELETE(
 ) {
   let user;
   try {
-    user = await requireUser(req);
+    user = await requireAdmin(req);
   } catch (err) {
     if (err instanceof AuthError) return err.toResponse();
     throw err;

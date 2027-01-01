@@ -25,6 +25,8 @@ interface ContentSectionProps extends SectionToggle {
   cardData: CardData;
   setCard: SetCardFn;
   handleFileUpload: HandleFileUpload;
+  /** This card's own upload address (order id and edit token). */
+  uploadUrl: string;
   /** Registry key of the selected template — drives editable label keys. */
   templateKey: string | null;
   /** Card display language — drives the label defaults shown as placeholders. */
@@ -35,6 +37,7 @@ export default function ContentSection({
   cardData,
   setCard,
   handleFileUpload,
+  uploadUrl,
   openSections,
   toggleSection,
   templateKey,
@@ -139,6 +142,7 @@ export default function ContentSection({
           <VideoUploader
             videoPath={cardData.videoPath}
             onChange={(path) => setCard("videoPath", path)}
+            uploadUrl={uploadUrl}
             L={(k, fb) => (form as Record<string, string>)[k] ?? fb}
           />
 

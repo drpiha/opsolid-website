@@ -15,6 +15,7 @@ import { CardDataSchema } from "@/lib/validation";
 import { stripe, getSiteUrl } from "@/lib/stripe";
 import { hitWindow, clientIp } from "@/lib/auth/rate-limit";
 import { isPro } from "@/lib/auth/pro";
+import { publicCardContentAccess } from "@/lib/cards/content-access";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -44,13 +45,15 @@ export async function POST(
       where: { slug },
       select: {
         id: true,
+        slug: true,
         cardData: true,
         status: true,
+        visibility: true,
         userId: true,
         user: { select: { proSince: true, role: true } },
       },
     });
-    if (!order || order.status !== "PUBLISHED") {
+    if (!order || publicCardContentAccess(order, { cookieHeader: req.headers.get("cookie") }) !== "allowed") {
       return NextResponse.json(
         { error: { code: "not_found", message: "Card not found." } },
         { status: 404 },

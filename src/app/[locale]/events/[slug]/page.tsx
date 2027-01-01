@@ -14,7 +14,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { OrderStatus } from "@/lib/validation";
+import { mayBeIndexed } from "@/lib/card-share-visibility";
 import { EventDirectoryPage, type DirectoryAttendee } from "./EventDirectoryPage";
 
 export const runtime = "nodejs";
@@ -84,12 +84,7 @@ export default async function Page({ params }: PageProps) {
 
   const attendees: DirectoryAttendee[] = event.attendees
     .map((a) => a.card)
-    .filter(
-      (c) =>
-        c.status === OrderStatus.PUBLISHED &&
-        c.visibility === "public" &&
-        c.slug,
-    )
+    .filter((c) => mayBeIndexed(c) && c.slug)
     .map((c) => {
       const cd = (c.cardData ?? {}) as {
         name?: string;

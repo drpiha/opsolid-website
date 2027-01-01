@@ -3,6 +3,7 @@ import { hasEmailProvider, sendEmail } from "@/lib/email/client";
 import { escapeHtml } from "@/lib/email/shell";
 import { ContactRequestError, contactLimiter, contactSchema, readContactBody } from "@/lib/contact-guard";
 import { sendTrainerAck } from "@/lib/contact-ack";
+import { ipv6Prefix64 } from "@/lib/auth/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -47,7 +48,7 @@ const WINDOW_MS = 10 * 60_000;
 const CLIENT_MAX_ATTEMPTS = 10;
 const CLIENT_MAX_IN_FLIGHT = 2;
 const CLIENT_MAX_KEYS = 10_000; // hard memory bound; oldest window evicted first
-const IDENTIFIED_MAX_IN_FLIGHT = 16; // all identified clients together
+const IDENTIFIED_MAX_IN_FLIGHT = 64; // all identified clients together
 const MAX_SENDS = 100; // delivered messages per window, all callers: mail-flood backstop
 
 type Permit = { allowed: false; retryAfter: number } | { allowed: true; release: () => void };
@@ -65,19 +66,6 @@ let trapWindowStart = 0;
 let trapHits = 0;
 
 const IP_SHAPE = /^[0-9A-Fa-f:.]{2,45}$/;
-
-/** One IPv6 subscriber usually owns a whole /64: key on it, not on the address. */
-function ipv6Prefix64(ip: string): string {
-  const [head, tail] = ip.toLowerCase().split("::");
-  const h = head ? head.split(":") : [];
-  const t = tail ? tail.split(":") : [];
-  const groups: string[] = [];
-  for (let i = 0; i < 4; i++) {
-    const fromTail = i - (8 - t.length);
-    groups.push(i < h.length ? h[i] : fromTail >= 0 ? t[fromTail] : "0");
-  }
-  return `${groups.map((g) => parseInt(g, 16).toString(16)).join(":")}::/64`;
-}
 
 function clientKey(headers: Headers): string | null {
   const realIp = headers.get("x-real-ip")?.trim();

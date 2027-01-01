@@ -2,20 +2,13 @@
 // /api/cards/[slug]/album
 //
 // GET  — public list of APPROVED photos (paginated). Visitor flow.
-// POST — upload a new photo:
-//          • visitor upload (default): saved as PENDING, requires owner
-//            approval before it surfaces in GET. IP-hash rate-limited.
-//          • owner upload (?asOwner=1&t=<editToken>): saved as APPROVED
-//            immediately, no rate limit beyond storage caps.
+// POST — the owner adds a photo, stored APPROVED.
 //
 // All photos persist via the same storage adapter the rest of the app uses
-// (local disk in dev, Vercel Blob in prod). Raw IPs never touch the DB —
-// we hash them with a server salt so abuse detection is possible without
-// retaining personally identifying network metadata.
+// (local disk in dev, Vercel Blob in prod).
 // =============================================================================
 
 import { NextRequest, NextResponse } from "next/server";
-import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { canPublishCardPreview } from "@/lib/card-share-visibility";
 import { putAsset, STORAGE_LIMITS } from "@/lib/storage";
@@ -23,14 +16,18 @@ import { resolveAssetUrl } from "@/lib/cardAssetUrl";
 import {
   AlbumUploadSchema,
 } from "@/lib/validation";
-import { requireEditToken, EditTokenError } from "@/lib/auth/edit-token";
-import { renderAlbumPhotoPending } from "@/lib/email/templates/album-photo-pending";
-import { sendCustomerEmail } from "@/lib/email/send";
-import { absoluteAssetUrl } from "@/lib/storage";
-import { getSiteUrl } from "@/lib/stripe";
+import { requireCardEditAccess, EditTokenError } from "@/lib/auth/edit-token";
+import { getOptionalUser } from "@/lib/auth/require-user";
+import { uploadRefusal } from "@/lib/cards/owner-upload";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const REFUSED = {
+  409: "Diese Karte ist geschlossen.",
+  413: `Datei zu groß (max ${STORAGE_LIMITS.maxBytesHuman}).`,
+  429: "Zu viele Fotos. Bitte später noch einmal.",
+};
 
 // -----------------------------------------------------------------------------
 // Pagination defaults — keep visitor-facing pages small to bound payload size
@@ -38,42 +35,6 @@ export const dynamic = "force-dynamic";
 // -----------------------------------------------------------------------------
 const DEFAULT_PAGE_SIZE = 12;
 const MAX_PAGE_SIZE = 48;
-
-// -----------------------------------------------------------------------------
-// Visitor upload rate limit. Album uploads are an abuse-prone surface (anyone
-// can hit them anonymously); cap at 3 uploads / hour per IP. Stored in a
-// process-local Map — single-container deploys only; revisit for multi-instance.
-//
-// MIME / size validation reuses STORAGE_LIMITS from the storage adapter so
-// limits stay consistent with /api/uploads and the QR-art pipeline.
-// -----------------------------------------------------------------------------
-const RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
-const RATE_LIMIT_MAX = 3;
-const rateBucket = new Map<string, number[]>();
-
-function visitorIp(req: Request): string {
-  const xff = req.headers.get("x-forwarded-for") ?? "";
-  const first = xff.split(",")[0]?.trim();
-  return first || req.headers.get("x-real-ip") || "unknown";
-}
-
-function hashIp(ip: string): string {
-  const salt = process.env.IP_HASH_SALT ?? "opsolid";
-  return createHash("sha256").update(`${ip}${salt}`).digest("hex").slice(0, 32);
-}
-
-function checkRateLimit(key: string): boolean {
-  const now = Date.now();
-  const bucket = rateBucket.get(key) ?? [];
-  const fresh = bucket.filter((t) => now - t < RATE_LIMIT_WINDOW_MS);
-  if (fresh.length >= RATE_LIMIT_MAX) {
-    rateBucket.set(key, fresh);
-    return false;
-  }
-  fresh.push(now);
-  rateBucket.set(key, fresh);
-  return true;
-}
 
 // -----------------------------------------------------------------------------
 // GET — public list of APPROVED photos for this card.
@@ -106,7 +67,7 @@ export async function GET(
 
   const order = await prisma.cardOrder.findUnique({
     where: { slug },
-    select: { id: true, status: true, visibility: true, cardData: true },
+    select: { id: true, slug: true, status: true, visibility: true, cardData: true },
   });
   if (!order || !canPublishCardPreview(order)) {
     return NextResponse.json({ error: "Karte nicht gefunden." }, { status: 404, headers: { "Cache-Control": "no-store" } });
@@ -127,7 +88,7 @@ export async function GET(
         // CardConnection record.
         connection: {
           include: {
-            visitorCard: { select: { contactName: true } },
+            visitorCard: { select: { contactName: true, slug: true, status: true, visibility: true, cardData: true } },
           },
         },
       },
@@ -140,7 +101,7 @@ export async function GET(
     caption: row.caption,
     uploaderName: row.uploaderName,
     connectionId: row.connectionId,
-    connectionName: row.connection?.visitorCard?.contactName ?? null,
+    connectionName: canPublishCardPreview(row.connection?.visitorCard ?? null) ? row.connection?.visitorCard.contactName ?? null : null,
     approvedAt: row.approvedAt?.toISOString() ?? null,
   }));
 
@@ -152,69 +113,33 @@ export async function GET(
 }
 
 // -----------------------------------------------------------------------------
-// POST — upload a new album photo.
-//
-// Branches on `?asOwner=1`:
-//   • Owner branch validates `?t=<editToken>` against the order's editToken
-//     via requireEditToken. Photo is stored APPROVED with approvedAt = now.
-//   • Visitor branch is unauthenticated, IP-hash rate-limited, and stores
-//     the photo as PENDING. Owner approves it later from the dashboard.
+// POST — the owner adds a photo: signed in, or with `?t=<editToken>`. Checked before the body is read.
 //
 // Body: multipart/form-data
-//   photo        — File (required, JPEG/PNG/WEBP, ≤ 5 MB)
-//   caption      — optional string ≤ 500
-//   uploaderName — optional string ≤ 120 (visitor branch only; owner uploads
-//                  always carry the owner's contactName implicitly)
+//   photo   — File (required, JPEG/PNG/WEBP, ≤ 5 MB)
+//   caption — optional string ≤ 500
 // -----------------------------------------------------------------------------
 export async function POST(
   req: NextRequest,
   { params }: { params: { slug: string } },
 ) {
-  const slug = params.slug;
-  const url = new URL(req.url);
-  const asOwner = url.searchParams.get("asOwner") === "1";
-
   const order = await prisma.cardOrder.findUnique({
-    where: { slug },
-    select: {
-      id: true,
-      status: true,
-      visibility: true,
-      cardData: true,
-      editToken: true,
-      contactEmail: true,
-      contactName: true,
-      locale: true,
-    },
+    where: { slug: params.slug },
+    select: { id: true, slug: true, status: true, visibility: true, cardData: true },
   });
   if (!order || !canPublishCardPreview(order)) {
     return NextResponse.json({ error: "Karte nicht gefunden." }, { status: 404, headers: { "Cache-Control": "no-store" } });
   }
-
-  // Owner branch — validate edit token before doing any work.
-  if (asOwner) {
-    try {
-      await requireEditToken(req, order.id);
-    } catch (err) {
-      if (err instanceof EditTokenError) {
-        return NextResponse.json({ error: err.code }, { status: err.status });
-      }
-      throw err;
+  try {
+    await requireCardEditAccess(req, order.id, await getOptionalUser(req));
+  } catch (err) {
+    if (err instanceof EditTokenError) {
+      return NextResponse.json({ error: err.code }, { status: err.status });
     }
+    throw err;
   }
-
-  // Visitor branch — rate limit BEFORE parsing the body so we cheaply reject
-  // spam without buffering large uploads. Owners skip this entirely.
-  const ip = visitorIp(req);
-  const ipHash = hashIp(ip);
-  if (!asOwner) {
-    if (!checkRateLimit(`album:${order.id}:${ipHash}`)) {
-      return NextResponse.json(
-        { error: "Zu viele Uploads. Bitte später erneut versuchen." },
-        { status: 429 },
-      );
-    }
-  }
+  const refused = uploadRefusal(req, order, STORAGE_LIMITS.maxBytes);
+  if (refused) return NextResponse.json({ error: REFUSED[refused] }, { status: refused });
 
   let form: FormData;
   try {
@@ -247,7 +172,6 @@ export async function POST(
 
   const parsed = AlbumUploadSchema.safeParse({
     caption: form.get("caption") ?? undefined,
-    uploaderName: form.get("uploaderName") ?? undefined,
   });
   if (!parsed.success) {
     return NextResponse.json(
@@ -274,71 +198,17 @@ export async function POST(
     return NextResponse.json({ error: "Upload fehlgeschlagen." }, { status: 500 });
   }
 
-  const now = new Date();
   const created = await prisma.cardAlbumPhoto.create({
     data: {
       cardOrderId: order.id,
-      uploaderType: asOwner ? "owner" : "visitor",
-      uploaderName: parsed.data.uploaderName,
-      uploaderIpHash: asOwner ? null : ipHash,
+      uploaderType: "owner",
       photoPath: storedUrl,
       caption: parsed.data.caption,
-      status: asOwner ? "APPROVED" : "PENDING",
-      approvedAt: asOwner ? now : null,
+      status: "APPROVED",
+      approvedAt: new Date(),
     },
     select: { id: true, status: true },
   });
 
-  // Phase 8 — visitor uploads notify the owner so they don't have to poll the
-  // dashboard. Owner uploads bypass this entirely. Failures are logged but
-  // never leak into the response — the upload succeeded either way.
-  if (!asOwner && order.editToken) {
-    void notifyOwnerOfAlbumPhoto({
-      ownerEmail: order.contactEmail,
-      ownerName: order.contactName,
-      ownerLocale: order.locale,
-      orderId: order.id,
-      editToken: order.editToken,
-      slug,
-      photoPath: storedUrl,
-      uploaderName: parsed.data.uploaderName,
-      caption: parsed.data.caption,
-    });
-  }
-
   return NextResponse.json(created, { status: 201 });
-}
-
-async function notifyOwnerOfAlbumPhoto(args: {
-  ownerEmail: string;
-  ownerName: string;
-  ownerLocale: string;
-  orderId: string;
-  editToken: string;
-  slug: string;
-  photoPath: string;
-  uploaderName?: string | null;
-  caption?: string | null;
-}) {
-  try {
-    const photoUrl = absoluteAssetUrl(args.photoPath, getSiteUrl());
-    const { subject, html, text } = renderAlbumPhotoPending({
-      ownerName: args.ownerName,
-      ownerLocale: args.ownerLocale,
-      cardSlug: args.slug,
-      orderId: args.orderId,
-      editToken: args.editToken,
-      photoUrl,
-      uploaderName: args.uploaderName ?? null,
-      caption: args.caption ?? null,
-    });
-    await sendCustomerEmail({
-      to: args.ownerEmail,
-      subject,
-      html,
-      text,
-    });
-  } catch (err) {
-    console.error("[album] notify-owner failed:", err);
-  }
 }

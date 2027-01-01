@@ -182,7 +182,7 @@ test("isV4Path knows every public marketing first segment and still excludes app
     "/en/no-such-page",
   ];
   for (const p of marketing) assert.equal(V4.isV4Path(p), true, p);
-  for (const p of ["/de/dashboard", "/en/login", "/tr/onboarding", "/en/card/edit/x", "/de/discover", "/en/products/digital-card/thanks", "/es/dashboard"]) {
+  for (const p of ["/de/dashboard", "/en/login", "/tr/magic-link", "/en/card/edit/x", "/de/events/x", "/en/marketing/confirm", "/es/dashboard"]) {
     assert.equal(V4.isV4Path(p), false, p);
   }
   // every public page path of every locale is a marketing path

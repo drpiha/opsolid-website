@@ -101,7 +101,7 @@ html[data-v4] .wk-langhint button:hover { background: var(--wk-sheet); }
 /* ---------- frame additions (package Fb2) ---------- */
 /* section frame: more air for a dense section after a dense one; the closing link; a full-width H2 */
 html[data-v4] .wk-sec.is-airy { padding-top: calc(var(--wk-sec) + 24px); }
-html[data-v4] .wk-sec-cta { margin-top: 40px; }
+html[data-v4] .wk-sec-cta { display: flex; flex-wrap: wrap; gap: 4px 28px; margin-top: 40px; }
 html[data-v4] .wk-sec-head.is-wide { max-width: none; }
 html[data-v4] .wk-sec-head.is-stack .wk-sec-head-lede { max-width: 40em; }
 html[data-v4] .wk-sec-head-main .wk-d2 { max-width: 22ch; }

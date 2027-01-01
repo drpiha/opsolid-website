@@ -14,6 +14,7 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
+  findInboxChannel,
   ingestInbound,
   markChannelError,
   markOutboundFailed,
@@ -46,10 +47,8 @@ export async function GET(
   const verifyToken = url.searchParams.get("hub.verify_token");
   const secret = url.searchParams.get("secret") ?? verifyToken;
 
-  const channel = await prisma.inboxChannel.findUnique({
-    where: { id: channelId },
-  });
-  if (!channel || channel.type !== "whatsapp") {
+  const channel = await findInboxChannel(channelId, "whatsapp");
+  if (!channel) {
     return NextResponse.json({ error: "channel_not_found" }, { status: 404 });
   }
 
@@ -75,10 +74,8 @@ export async function POST(
   const url = new URL(req.url);
   const secret = url.searchParams.get("secret");
 
-  const channel = await prisma.inboxChannel.findUnique({
-    where: { id: channelId },
-  });
-  if (!channel || channel.type !== "whatsapp") {
+  const channel = await findInboxChannel(channelId, "whatsapp");
+  if (!channel) {
     return NextResponse.json({ error: "channel_not_found" }, { status: 404 });
   }
 
@@ -130,7 +127,7 @@ export async function POST(
     // Status callbacks (sent/delivered/read/failed) → update outbound rows.
     for (const status of statuses) {
       const target = await prisma.inboxMessage.findFirst({
-        where: { externalId: status.id },
+        where: { externalId: status.id, thread: { channelId: channel.id } },
         select: { id: true },
       });
       if (!target) continue;

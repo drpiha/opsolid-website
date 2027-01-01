@@ -15,12 +15,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { CardDataSchema, OrderStatus } from "@/lib/validation";
+import { CardDataInput, isEditable, OrderStatus } from "@/lib/validation";
 import { EditTokenError, requireCardEditAccess } from "@/lib/auth/edit-token";
+import { hitWindow } from "@/lib/auth/rate-limit";
 import { getOptionalUser } from "@/lib/auth/require-user";
-import { validateManualSlug, isSlugAvailable } from "@/lib/slug";
+import { formerSlugs, isSlugAvailable, validateManualSlug } from "@/lib/slug";
 import { getTemplateById } from "@/config/card-templates";
 import { getSiteUrl } from "@/lib/stripe";
+import { mayBecomePicture } from "@/lib/own-picture";
 import { sendCustomerEmail } from "@/lib/email/send";
 import { normalizeLocale } from "@/lib/email/shell";
 import {
@@ -30,6 +32,9 @@ import {
 
 export const runtime = "nodejs";
 
+const HOUR = 60 * 60 * 1000;
+const SAVES_PER_HOUR = 120;
+
 const hexColor = z
   .string()
   .regex(/^#[0-9a-fA-F]{6}$/, "Color must be a #rrggbb hex")
@@ -37,7 +42,7 @@ const hexColor = z
   .or(z.literal("").transform(() => undefined));
 
 const PatchSchema = z.object({
-  cardData: CardDataSchema,
+  cardData: CardDataInput,
   /** Owner-switchable design template. Validated against the catalog below. */
   templateId: z.number().int().positive().optional(),
   brandPrimaryHex: hexColor,
@@ -74,12 +79,6 @@ const PatchSchema = z.object({
   expectedVersion: z.string().datetime().optional(),
 });
 
-const NON_EDITABLE_STATUSES = new Set<string>([
-  OrderStatus.PENDING_PAYMENT,
-  OrderStatus.CANCELLED,
-  OrderStatus.REFUNDED,
-]);
-
 export async function PATCH(
   req: NextRequest,
   { params }: { params: { orderId: string } }
@@ -88,10 +87,17 @@ export async function PATCH(
     const user = await getOptionalUser(req);
     const order = await requireCardEditAccess(req, params.orderId, user);
 
-    if (NON_EDITABLE_STATUSES.has(order.status)) {
+    if (!isEditable(order.status)) {
       return NextResponse.json(
         { error: "not_editable", status: order.status },
         { status: 409 }
+      );
+    }
+    const limit = hitWindow(`card-save::${order.id}`, SAVES_PER_HOUR, HOUR);
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: "rate_limited" },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds ?? 60) } }
       );
     }
 
@@ -110,6 +116,13 @@ export async function PATCH(
       );
     }
     const data = parsed.data;
+
+    if (
+      !mayBecomePicture(data.photoPath, order.photoPath, getSiteUrl()) ||
+      !mayBecomePicture(data.logoPath, order.logoPath, getSiteUrl())
+    ) {
+      return NextResponse.json({ error: "picture_invalid" }, { status: 400 });
+    }
 
     // Owner switched the design template. Guard against unknown ids so a bad
     // value can't point the renderer at a non-existent template.
@@ -155,7 +168,7 @@ export async function PATCH(
           { status: 400 },
         );
       }
-      if (!(await isSlugAvailable(v.slug))) {
+      if (!(await isSlugAvailable(v.slug, order))) {
         return NextResponse.json({ error: "slug_taken" }, { status: 409 });
       }
       nextSlug = v.slug;
@@ -175,10 +188,13 @@ export async function PATCH(
       );
     }
 
+    // The editor has no field for the password of a card: the stored one stays.
+    const { password } = (order.cardData ?? {}) as { password?: string };
+
     const updated = await prisma.cardOrder.update({
       where: { id: order.id },
       data: {
-        cardData: data.cardData,
+        cardData: { ...data.cardData, password },
         ...(nextTemplateId !== null ? { templateId: nextTemplateId } : {}),
         brandPrimaryHex: data.brandPrimaryHex ?? null,
         brandAccentHex: data.brandAccentHex ?? null,
@@ -194,9 +210,7 @@ export async function PATCH(
         ...(nextSlug
           ? {
               slug: nextSlug,
-              slugHistory: oldSlugForHistory
-                ? { push: oldSlugForHistory }
-                : undefined,
+              slugHistory: formerSlugs(order),
             }
           : {}),
       },
@@ -215,13 +229,14 @@ export async function PATCH(
       },
     });
 
-    // Notify the owner that their card was updated — fire-and-forget, mirrors
-    // the create flow. Reuses the card-live template (public + edit links) with
-    // an "updated" subject. Wrapped so a render/SMTP failure can never fail an
+    // Notify the owner that their card was updated — fire-and-forget, once a
+    // day, for five cards of one address. Reuses the card-live template (public + edit links) with an
+    // "updated" subject. Wrapped so a render/SMTP failure can never fail an
     // already-persisted save.
     try {
       const updatedSlug = nextSlug ?? order.slug;
-      if (order.contactEmail && updatedSlug && order.editToken) {
+      const first = hitWindow(`card-updated::${order.id}`, 1, 24 * HOUR).ok && hitWindow(`cards-updated::${order.contactEmail.toLowerCase()}`, 5, 24 * HOUR).ok;
+      if (first && order.contactEmail && updatedSlug && order.editToken) {
         const loc = normalizeLocale(order.locale);
         const updatedSubject =
           loc === "de"

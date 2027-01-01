@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { EditTokenError, requireEditToken } from "@/lib/auth/edit-token";
+import { hitWindow } from "@/lib/auth/rate-limit";
 
 export const runtime = "nodejs";
 
@@ -27,6 +28,14 @@ export async function POST(
 ) {
   try {
     const order = await requireEditToken(req, params.orderId);
+
+    const limit = hitWindow(`crm-lead::${order.id}`, 120, 60 * 60 * 1000);
+    if (!limit.ok) {
+      return NextResponse.json(
+        { error: "rate_limited" },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds ?? 60) } },
+      );
+    }
 
     let body: unknown;
     try {

@@ -51,6 +51,8 @@ jobs:
         run: node --import tsx --test scripts/tests/opso-web-account.test.mts
       - name: Routing and retired-redirect contract
         run: node --import tsx --test scripts/tests/redirects.test.mts
+      - name: Retired card flow stays retired
+        run: node --import tsx --test scripts/tests/legacy-cards.test.mts
       - name: Contact route guard (synthetic, no provider)
         run: node --test scripts/contact-route-guard.test.cjs
       - name: Trainer acknowledgement rules (synthetic, no provider)

@@ -13,7 +13,7 @@
 //   - Autosave (1 s debounce) for text fields; immediate save for status/starred
 //   - PATCH /api/account/saved-cards/[id] for updates
 //   - DELETE /api/account/saved-cards/[id] with confirm for removal
-//   - Empty state with link to /discover
+//   - Empty state
 //
 // Design: bg-bg-0/1/2, border-line, copper-500 tokens only. No framer-motion.
 // =============================================================================
@@ -65,7 +65,6 @@ const COPY: Record<Locale, {
   filterArchived: string;
   emptyHeading: string;
   emptyHint: string;
-  discoverLink: string;
   viewCard: string;
   notesPlaceholder: string;
   tagsPlaceholder: string;
@@ -87,8 +86,7 @@ const COPY: Record<Locale, {
     filterActive: "Aktiv",
     filterArchived: "Archiviert",
     emptyHeading: "Noch keine gespeicherten Kontakte",
-    emptyHint: "Entdecken Sie Karten und speichern Sie interessante Kontakte.",
-    discoverLink: "Karten entdecken",
+    emptyHint: "Öffnen Sie eine Karte und tippen Sie dort auf „Speichern“.",
     viewCard: "Karte ansehen",
     notesPlaceholder: "Notizen zu diesem Kontakt…",
     tagsPlaceholder: "Tags, kommagetrennt (z. B. startup, berlin)",
@@ -116,8 +114,7 @@ const COPY: Record<Locale, {
     filterActive: "Active",
     filterArchived: "Archived",
     emptyHeading: "No saved contacts yet",
-    emptyHint: "Discover cards and save contacts you want to keep.",
-    discoverLink: "Discover cards",
+    emptyHint: "Open a card and tap “Save contact” there.",
     viewCard: "View card",
     notesPlaceholder: "Notes about this contact…",
     tagsPlaceholder: "Tags, comma-separated (e.g. startup, berlin)",
@@ -145,8 +142,7 @@ const COPY: Record<Locale, {
     filterActive: "Aktif",
     filterArchived: "Arşivlendi",
     emptyHeading: "Henüz kayıtlı kişi yok",
-    emptyHint: "Kartları keşfedin ve ilginizi çeken kişileri kaydedin.",
-    discoverLink: "Kartları keşfet",
+    emptyHint: "Bir kartı açıp oradaki “Kaydet” düğmesine dokunun.",
     viewCard: "Kartı görüntüle",
     notesPlaceholder: "Bu kişi hakkında notlar…",
     tagsPlaceholder: "Etiketler, virgülle ayırın (örn. startup, berlin)",
@@ -748,12 +744,6 @@ export function ContactsClient() {
             <p className="text-sm font-medium text-ink">{copy.emptyHeading}</p>
             <p className="mt-1 text-xs text-ink-400">{copy.emptyHint}</p>
           </div>
-          <a
-            href={`/${locale}/discover`}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-copper-500 bg-copper-500/10 px-4 py-2 text-sm font-medium text-copper-500 transition-colors hover:bg-copper-500/20"
-          >
-            {copy.discoverLink}
-          </a>
         </div>
       )}
 

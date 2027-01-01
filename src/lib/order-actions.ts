@@ -108,11 +108,7 @@ export async function publishOrderAction(
   if (!slug) {
     for (let i = 0; i < 5; i++) {
       const candidate = buildSlug(order.contactName, order.id);
-      const conflict = await prisma.cardOrder.findUnique({
-        where: { slug: candidate },
-        select: { id: true },
-      });
-      if (!conflict) {
+      if (await isSlugAvailable(candidate)) {
         slug = candidate;
         break;
       }

@@ -185,19 +185,6 @@ const spec = {
       // -------------------------------------------------------------------------
       // Cards — create request
       // -------------------------------------------------------------------------
-      CreateCardRequest: {
-        type: "object",
-        required: ["templateId", "cardData"],
-        properties: {
-          templateId: { type: "integer", minimum: 1 },
-          cardData: { type: "object" },
-          desiredSlug: { type: "string", minLength: 3, maxLength: 40 },
-          layoutKey: { type: "string", maxLength: 64 },
-          themeKey: { type: "string", maxLength: 32 },
-          brandPrimaryHex: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
-          brandAccentHex: { type: "string", pattern: "^#[0-9a-fA-F]{6}$" },
-        },
-      },
       // -------------------------------------------------------------------------
       // Cards — PATCH request
       // -------------------------------------------------------------------------
@@ -217,39 +204,6 @@ const spec = {
       // -------------------------------------------------------------------------
       // Leads
       // -------------------------------------------------------------------------
-      LeadRequest: {
-        type: "object",
-        required: ["name", "consent"],
-        properties: {
-          name: { type: "string", minLength: 1, maxLength: 160 },
-          email: { type: "string", format: "email", maxLength: 200 },
-          phone: { type: "string", maxLength: 40 },
-          company: { type: "string", maxLength: 160 },
-          message: { type: "string", maxLength: 2000 },
-          interest: { type: "string", maxLength: 160 },
-          meetingContext: { type: "string", maxLength: 160 },
-          consent: {
-            type: "boolean",
-            enum: [true],
-            description: "Must be true. Visitor acknowledges data processing.",
-          },
-        },
-      },
-      LeadResponse: {
-        type: "object",
-        required: ["ok", "lead"],
-        properties: {
-          ok: { type: "boolean", enum: [true] },
-          lead: {
-            type: "object",
-            required: ["id", "createdAt"],
-            properties: {
-              id: { type: "string", format: "uuid" },
-              createdAt: { type: "string", format: "date-time" },
-            },
-          },
-        },
-      },
       // -------------------------------------------------------------------------
       // Shared
       // -------------------------------------------------------------------------
@@ -627,78 +581,6 @@ const spec = {
           },
         },
       },
-      post: {
-        operationId: "createCard",
-        tags: ["cards"],
-        summary: "Create a FREE-tier card",
-        description:
-          "Creates a card immediately in PUBLISHED status. Only FREE-tier cards are created here — paid tiers go through the web /api/orders Stripe checkout flow. Rate-limited: 10 req / hour / user.",
-        security: [{ bearerAuth: [] }],
-        requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/CreateCardRequest" },
-            },
-          },
-        },
-        responses: {
-          "201": {
-            description: "Card created.",
-            content: {
-              "application/json": {
-                schema: {
-                  type: "object",
-                  required: ["card"],
-                  properties: { card: { $ref: "#/components/schemas/ApiCard" } },
-                },
-              },
-            },
-          },
-          "400": {
-            description: "Validation error or invalid slug.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Error" },
-              },
-            },
-          },
-          "401": {
-            description: "Missing or invalid Bearer token.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Error" },
-              },
-            },
-          },
-          "404": {
-            description: "Unknown templateId.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Error" },
-                example: { error: "unknown_template", message: "Unknown template." },
-              },
-            },
-          },
-          "409": {
-            description: "desiredSlug is already taken.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Error" },
-                example: { error: "slug_taken", message: "Slug already taken." },
-              },
-            },
-          },
-          "429": {
-            description: "Rate limit exceeded.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Error" },
-              },
-            },
-          },
-        },
-      },
     },
     "/api/v1/cards/{id}": {
       get: {
@@ -933,69 +815,6 @@ const spec = {
           },
           "429": {
             description: "Rate limit exceeded.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Error" },
-              },
-            },
-          },
-        },
-      },
-    },
-    "/api/v1/public/cards/{slug}/leads": {
-      post: {
-        operationId: "submitLead",
-        tags: ["public"],
-        summary: "Submit a lead for a published card",
-        description:
-          "Anonymous lead capture. Triggers email + Telegram + webhook notifications to the card owner. Rate-limited: 5 req / 10 min per (slug, IP) pair to prevent spam.",
-        security: [],
-        parameters: [
-          {
-            name: "slug",
-            in: "path",
-            required: true,
-            schema: { type: "string", minLength: 3, maxLength: 60, pattern: "^[a-z0-9-]+$" },
-          },
-        ],
-        requestBody: {
-          required: true,
-          content: {
-            "application/json": {
-              schema: { $ref: "#/components/schemas/LeadRequest" },
-            },
-          },
-        },
-        responses: {
-          "201": {
-            description: "Lead recorded.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/LeadResponse" },
-              },
-            },
-          },
-          "400": {
-            description: "Validation error.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Error" },
-              },
-            },
-          },
-          "404": {
-            description: "Card not found or not published.",
-            content: {
-              "application/json": {
-                schema: { $ref: "#/components/schemas/Error" },
-              },
-            },
-          },
-          "429": {
-            description: "Rate limit exceeded.",
-            headers: {
-              "Retry-After": { schema: { type: "integer" } },
-            },
             content: {
               "application/json": {
                 schema: { $ref: "#/components/schemas/Error" },

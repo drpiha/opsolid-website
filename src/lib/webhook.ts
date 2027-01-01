@@ -10,7 +10,7 @@
 //   * Fire-and-forget — callers MUST `void dispatchWebhook(...)`. We never
 //     throw; we never block the user request. Failures land in Sentry as
 //     captured exceptions.
-//   * 5-second deadline per delivery via AbortController. Slow consumers must
+//   * 5-second deadline per delivery. Slow consumers must
 //     not stall the originating /api/cards/[slug]/lead request.
 //   * HMAC-SHA256 over the JSON body, hex digest, sent as
 //     `X-OpSolid-Signature: sha256=<hex>`. The receiver verifies with the
@@ -26,7 +26,7 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import * as Sentry from "@sentry/nextjs";
-import { validateWebhookUrlCached } from "@/lib/webhook-validator";
+import { postPublic } from "@/lib/post-public";
 
 export type WebhookEvent = "lead.created" | "connection.created";
 
@@ -101,33 +101,11 @@ async function deliverOne(
     .update(body)
     .digest("hex");
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DELIVERY_TIMEOUT_MS);
-
   let status: number | null = null;
   try {
-    // SSRF guard with 5-min TTL cache. Validation can be flipped by DNS
-    // rebinding between registration and dispatch, so we re-check here even
-    // though the registration endpoint already validated. A rejection here
-    // is treated as a delivery failure (Sentry warning) — we do NOT want a
-    // poisoned subscription to silently succeed.
-    const guard = await validateWebhookUrlCached(sub.url);
-    if (!guard.ok) {
-      Sentry.captureMessage(
-        `webhook blocked by SSRF guard (${guard.reason}) for ${sub.url}`,
-        {
-          level: "warning",
-          tags: { surface: "webhook.delivery.blocked", event },
-          extra: { webhookId: sub.id, reason: guard.reason },
-        },
-      );
-      clearTimeout(timeout);
-      return;
-    }
-
-    const res = await fetch(sub.url, {
-      method: "POST",
-      headers: {
+    status = await postPublic(
+      sub.url,
+      {
         "Content-Type": "application/json",
         "User-Agent": "OpSolid-Webhook/1.0",
         "X-OpSolid-Event": event,
@@ -135,23 +113,19 @@ async function deliverOne(
         "X-OpSolid-Delivery": deliveryId,
       },
       body,
-      signal: controller.signal,
-      // Avoid Next.js fetch caching for outbound POSTs — this is an external
-      // side-effect, not a data load.
-      cache: "no-store",
-    });
-    status = res.status;
+      DELIVERY_TIMEOUT_MS,
+    );
 
-    // 4xx/5xx is a delivery failure for observability purposes, even though
+    // Anything but 2xx is a delivery failure for observability purposes, even though
     // the network call technically completed. Surface in Sentry so admin
     // can see broken endpoints.
-    if (!res.ok) {
+    if (status < 200 || status > 299) {
       Sentry.captureMessage(
-        `webhook non-2xx response (${res.status}) for ${sub.url}`,
+        `webhook non-2xx response (${status}) for ${sub.url}`,
         {
           level: "warning",
           tags: { surface: "webhook.delivery", event },
-          extra: { webhookId: sub.id, status: res.status },
+          extra: { webhookId: sub.id, status },
         },
       );
     }
@@ -160,8 +134,6 @@ async function deliverOne(
       tags: { surface: "webhook.delivery", event },
       extra: { webhookId: sub.id, url: sub.url },
     });
-  } finally {
-    clearTimeout(timeout);
   }
 
   // Best-effort delivery bookkeeping. A failure here is non-fatal; we already

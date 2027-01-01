@@ -5,7 +5,7 @@ import { Section } from "../Section";
 /** Key-value list (scope, format, duration, group size): mono keys, dashed rules, on a 2 px top rule. */
 export function SpecBlock({ block: b, locale, num }: BlockProps<"spec">) {
   return (
-    <Section id={b.id} num={num} label={b.label} note={b.note} h={b.h} lede={b.lede} cta={b.cta} ground={b.ground} mat={b.mat} locale={locale} airy={b.airy}>
+    <Section id={b.id} num={num} label={b.label} note={b.note} h={b.h} lede={b.lede} cta={b.cta} cta2={b.cta2} ground={b.ground} mat={b.mat} locale={locale} airy={b.airy}>
       <Reveal className="wk-measure">
         <dl className="wk-spec">
           {b.rows.map(([k, v]) => (

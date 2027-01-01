@@ -20,10 +20,12 @@ const PAGE_UPDATED: Partial<Record<PageKey, string>> = {
   workflows: "2026-11-16",
   // 2026-11-09: OpSo Android app public on Google Play (EU/EEA, Switzerland, UK), links and status updated; before that
   // 2026-11-07: iPhone app in the App Store; the status changed on the OpSo page and on Home, About and Projekte.
-  opso: "2026-11-15",
+  // 2026-12-31: the countries are right again (the UK is out since 2026-11-30) on the OpSo page, in the card studio and on
+  // About; the OpSo page has new example cards without portraits and the screens of the app version 1.6.0.
+  opso: "2026-12-31",
   // 2026-11-20: card studio released (preview and "Vormerken" with double opt-in); the privacy policy gained the
   // subsection "kartenstudio" (what is stored, the confirmation mail, the proof of consent kept for three years).
-  opsoKarte: "2026-11-20",
+  opsoKarte: "2026-12-31",
   // 2026-11-21: the subsection "kartenstudio" says that Brevo, which sends the confirmation mails, counts opens
   // and clicks (same sentence as the OpSo privacy policy).
   privacy: "2026-11-21",
@@ -44,7 +46,7 @@ const PAGE_UPDATED: Partial<Record<PageKey, string>> = {
   schulungen: "2026-11-15",
   check: "2026-11-22",
   beratung: "2026-11-22",
-  ueber: "2026-11-22",
+  ueber: "2026-12-31",
   kontakt: "2026-11-27",
   // 2026-11-06: per-person arithmetic in the price answers and the hours of a half day and a day
   kompetenz: "2026-11-16",
@@ -61,6 +63,11 @@ const PAGE_UPDATED: Partial<Record<PageKey, string>> = {
   // 2026-11-06: no trial session (seven-day reply, trainer pool, live demo, first assignment paid)
   trainer: "2026-11-27",
 };
+
+/** The newest date of any page: the "Stand" line in the footer, so it never contradicts the date on a page. */
+export function siteUpdated(): string {
+  return Object.values(PAGE_UPDATED).reduce((a, b) => (b > a ? b : a), SITE_UPDATED_ISO);
+}
 
 export function pageUpdated(key: PageKey): string {
   return PAGE_UPDATED[key] ?? SITE_UPDATED_ISO;

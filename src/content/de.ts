@@ -873,6 +873,7 @@ export const content: Content = {
         saving: "Wird gespeichert …",
         savedSuccess: "Gespeichert.",
         savedError: "Änderungen konnten nicht gespeichert werden. Bitte erneut versuchen.",
+        savedTooOften: "Zu viele Änderungen in kurzer Zeit. Bitte später noch einmal speichern.",
         shareHeading: "Karte teilen",
         shareBody:
           "Laden Sie ein 1200×630-Bild Ihrer Karte herunter - für LinkedIn, Instagram oder Ihre Signatur.",
@@ -1746,18 +1747,6 @@ export const content: Content = {
   },
 
   auth: {
-    signup: {
-      title: "Konto erstellen",
-      subtitle: "Erstellen Sie Ihr kostenloses Konto per E-Mail-Anmeldelink oder Google. Ein Passwort ist nicht nötig.",
-      emailLabel: "E-Mail-Adresse",
-      nameLabel: "Name (optional)",
-      passwordLabel: "Passwort",
-      magicLinkCta: "Magic Link senden",
-      passwordCta: "oder mit Passwort fortfahren",
-      alreadyHaveAccount: "Bereits ein Konto?",
-      signInLink: "Anmelden",
-      expandPassword: "+ Passwort hinzufügen",
-    },
     login: {
       title: "Willkommen zurück",
       subtitle: "Melden Sie sich an, um Ihre digitalen Visitenkarten zu verwalten.",
@@ -1766,15 +1755,16 @@ export const content: Content = {
       magicLinkCta: "Magic Link senden",
       passwordCta: "Passwort eines bereits bestätigten Kontos verwenden",
       legacyPasswordHelp: "Passwörter bleiben für Konten mit bereits bestätigter E-Mail-Adresse verfügbar. Haben Sie Ihr Passwort vor der E-Mail-Bestätigung erstellt, nutzen Sie den Anmeldelink per E-Mail oder Google. Das frühere Passwort wird bei der ersten E-Mail-Bestätigung entfernt.",
-      dontHaveAccount: "Noch kein Konto?",
-      signUpLink: "Jetzt registrieren",
+      newCards: "Neue Karten entstehen in der App.",
+      newCardsLink: "OpSo ansehen",
       expandPassword: "+ Passwort verwenden",
       orDivider: "oder",
       googleCta: "Mit Google fortfahren",
     },
     magicLink: {
       title: "Posteingang prüfen",
-      subtitle: "Wir haben einen Anmeldelink gesendet an",
+      subtitle: "Gibt es zu dieser Adresse ein Konto oder eine Karte, ist ein Anmeldelink unterwegs an",
+      limit: "Pro Stunde gehen höchstens fünf Links an eine Adresse.",
       resendCta: "Link erneut senden",
       sentToEmail: "Link gesendet an",
       resendCooldown: "Erneut senden in",
@@ -1783,13 +1773,10 @@ export const content: Content = {
     },
     errors: {
       invalid_email: "Bitte geben Sie eine gültige E-Mail-Adresse ein.",
-      weak_password: "Das Passwort muss mindestens 12 Zeichen mit mindestens einem Buchstaben und einer Zahl enthalten.",
-      email_in_use: "Diese E-Mail ist bereits registriert. Versuchen Sie sich anzumelden.",
+      no_account: "Zu dieser E-Mail-Adresse gibt es kein Konto.",
       invalid_credentials: "Ungültige E-Mail oder Passwort.",
       rate_limited: "Zu viele Anfragen - bitte warten Sie einige Minuten und versuchen Sie es erneut.",
       generic: "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
-      invalid_input: "Bitte überprüfen Sie Ihre Eingabe und versuchen Sie es erneut.",
-      email_unavailable: "Diese E-Mail kann nicht für die Registrierung verwendet werden.",
     },
   },
 

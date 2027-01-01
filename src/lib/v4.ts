@@ -1,7 +1,7 @@
 /**
  * v4 (2026-10) marketing surface detection. The v4 art direction (dark
  * graphite + copper, 3D stage) applies only to the public marketing routes.
- * App surfaces (dashboard, onboarding, card-preview, discover, products/*)
+ * App surfaces (dashboard, card editor, events)
  * keep the existing theme system.
  */
 import { LOCALES, PUBLIC_LOCALES } from "@/lib/i18n";
@@ -54,17 +54,11 @@ const V4_FIRST_SEGMENTS = new Set([
  */
 const APP_FIRST_SEGMENTS = new Set([
   "login",
-  "signup",
   "magic-link",
-  "c",
   "card",
-  "card-preview",
   "dashboard",
-  "discover",
   "events",
   "marketing",
-  "onboarding",
-  "products",
 ]);
 
 export function stripLocalePrefix(pathname: string): string {

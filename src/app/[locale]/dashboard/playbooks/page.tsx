@@ -3,6 +3,7 @@
 // =============================================================================
 
 import type { Metadata } from "next";
+import { requireAdminPage } from "@/lib/auth/admin-page";
 import { PlaybooksClient } from "./PlaybooksClient";
 
 export const runtime = "nodejs";
@@ -13,6 +14,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function PlaybooksPage() {
+export default async function PlaybooksPage({ params }: { params: { locale: string } }) {
+  await requireAdminPage(params.locale);
   return <PlaybooksClient />;
 }

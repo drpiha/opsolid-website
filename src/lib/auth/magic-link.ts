@@ -15,13 +15,13 @@
 //   - On consume, User.emailVerifiedAt is stamped — clicking the magic link
 //     proves email ownership.
 //
-// Auto-signup: issueMagicLink creates a User row when no match exists. This
-// is the documented primary flow ("passwordless signup is auto-magic"). Email
-// is normalised to lowercase before insert/lookup.
+// No sign-up: the web-card product is retired, so an address without an account and without a card gets no mail.
+// Email is normalised to lowercase before the lookup.
 // =============================================================================
 
 import { randomBytes, createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
+import { accountOrCardOwner } from "./card-claim";
 import { verifyEmailOwnership } from "./email-verification";
 
 const MAGIC_TOKEN_BYTES = 32;
@@ -54,8 +54,6 @@ export interface IssuedMagicLink {
   userId: string;
   email: string;
   expiresAt: Date;
-  /** True when this call created a new User row (auto-signup). */
-  isNewUser: boolean;
 }
 
 function normalizeEmail(email: string): string {
@@ -71,34 +69,17 @@ function hashToken(token: string): string {
 }
 
 /**
- * Issue a magic link for the given email. Creates the User if not present.
- *
- * NOTE: The route handler that calls this MUST NOT differentiate its response
- * based on isNewUser — always 200, always neutral message — to avoid leaking
- * email-enumeration. The flag exists for analytics / templating only.
+ * Issue a sign-in link for an address with an account or with a card of its own; null for any other. The route that
+ * calls this answers the same neutral 202 in both cases, so nobody can find out here who has an account.
  */
-export async function issueMagicLink(
-  rawEmail: string,
-  options: { locale?: string; name?: string } = {},
-): Promise<IssuedMagicLink> {
+export async function issueMagicLink(rawEmail: string, locale?: string): Promise<IssuedMagicLink | null> {
   const email = normalizeEmail(rawEmail);
   if (!email || !email.includes("@")) {
     throw new Error("issueMagicLink: invalid email");
   }
 
-  const existing = await prisma.user.findUnique({ where: { email } });
-  let user = existing;
-  let isNewUser = false;
-  if (!user) {
-    user = await prisma.user.create({
-      data: {
-        email,
-        locale: options.locale ?? "de",
-        name: options.name ?? null,
-      },
-    });
-    isNewUser = true;
-  }
+  const user = await accountOrCardOwner(prisma, email, locale);
+  if (!user) return null;
 
   const token = generateToken();
   const tokenHash = hashToken(token);
@@ -133,7 +114,6 @@ export async function issueMagicLink(
     userId: user.id,
     email: user.email,
     expiresAt,
-    isNewUser,
   };
 }
 

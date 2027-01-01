@@ -183,7 +183,7 @@ const de: PageDef = {
           link: { label: "Alle Produkte", to: "produkte" },
           art: {
             kind: "phone",
-            img: { src: "/img/v7/opso/app/de-06-contacts.webp", w: 328, h: 710, alt: "OpSo App: Kontaktliste mit Lead-Status, Demodaten" },
+            img: { src: "/img/v7/opso/app/de-contacts.webp", w: 328, h: 710, ground: "#f5f4ef", alt: "OpSo App: Kontaktliste mit Lead-Status, Demodaten" },
             etikett: "App-Screen · Demodaten",
           },
         },
@@ -333,7 +333,7 @@ const de: PageDef = {
           etikett: "Render · OpSo NFC-Karte, Name als Beispiel",
         },
         phone: {
-          img: { src: "/img/v7/opso/app/de-02-share.webp", w: 328, h: 710, alt: "OpSo App: Bildschirm Teilen mit QR-Code, Antippen und NFC-Karte" },
+          img: { src: "/img/v7/opso/app/de-share.webp", w: 328, h: 710, ground: "#17130f", alt: "OpSo App: Teilen-Bildschirm mit QR-Code, Link und NFC-Karte" },
           etikett: "App-Screen · unbearbeitet, Demodaten",
         },
       },
@@ -589,7 +589,7 @@ const en: PageDef = {
           link: { label: "All products", to: "produkte" },
           art: {
             kind: "phone",
-            img: { src: "/img/v7/opso/app/en-06-contacts.webp", w: 328, h: 710, alt: "OpSo app: contact list with lead status, demo data" },
+            img: { src: "/img/v7/opso/app/en-contacts.webp", w: 328, h: 710, ground: "#f5f4ef", alt: "OpSo app: contact list with lead status, demo data" },
             etikett: "App screen · demo data",
           },
         },
@@ -739,7 +739,7 @@ const en: PageDef = {
           etikett: "Render · OpSo NFC card, name as an example",
         },
         phone: {
-          img: { src: "/img/v7/opso/app/en-02-share.webp", w: 328, h: 710, alt: "OpSo app: share screen with QR code, tap and NFC card" },
+          img: { src: "/img/v7/opso/app/en-share.webp", w: 328, h: 710, ground: "#17130f", alt: "OpSo app: share screen with QR code, link and NFC card" },
           etikett: "App screen · unedited, demo data",
         },
       },
@@ -995,7 +995,7 @@ const tr: PageDef = {
           link: { label: "Tüm ürünler", to: "produkte" },
           art: {
             kind: "phone",
-            img: { src: "/img/v7/opso/app/tr-06-contacts.webp", w: 328, h: 710, alt: "OpSo uygulaması: potansiyel müşteri durumlu kişi listesi, demo veri" },
+            img: { src: "/img/v7/opso/app/tr-contacts.webp", w: 328, h: 710, ground: "#f5f4ef", alt: "OpSo uygulaması: potansiyel müşteri durumlu kişi listesi, demo veri" },
             etikett: "Uygulama ekranı · demo veri",
           },
         },
@@ -1145,7 +1145,7 @@ const tr: PageDef = {
           etikett: "Render · OpSo NFC kartı, ad örnek",
         },
         phone: {
-          img: { src: "/img/v7/opso/app/tr-02-share.webp", w: 328, h: 710, alt: "OpSo uygulaması: karekod, dokunma ve NFC kartı seçenekli paylaşma ekranı" },
+          img: { src: "/img/v7/opso/app/tr-share.webp", w: 328, h: 710, ground: "#17130f", alt: "OpSo uygulaması: karekod, bağlantı ve NFC kart seçenekli paylaşma ekranı" },
           etikett: "Uygulama ekranı · düzenlenmemiş, demo veri",
         },
       },

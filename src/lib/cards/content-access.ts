@@ -1,10 +1,11 @@
 import { constantTimeEquals } from "@/lib/constantTime";
+import { isRetiredSample } from "./retired-samples";
 import { hasValidUnlockCookie } from "./unlock-cookie";
 
 type PublicCardAccessRecord = {
   status: string;
   visibility: string;
-  slug?: string | null;
+  slug: string | null;
   cardData: unknown;
   editToken?: string | null;
 };
@@ -19,7 +20,7 @@ export function publicCardContentAccess(order: PublicCardAccessRecord | null, pr
   cookieHeader?: string | null;
   ownerToken?: string | null;
 } = {}): "allowed" | "not_found" | "password_required" {
-  if (!order || order.status !== "PUBLISHED" || order.visibility === "private") return "not_found";
+  if (!order || order.status !== "PUBLISHED" || order.visibility === "private" || isRetiredSample(order.slug)) return "not_found";
   const passwordHash = cardPasswordHash(order.cardData);
   if (!passwordHash) return "allowed";
   if (proof.ownerToken && order.editToken && constantTimeEquals(proof.ownerToken, order.editToken)) return "allowed";

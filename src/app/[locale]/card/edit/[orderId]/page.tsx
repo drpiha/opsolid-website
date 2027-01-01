@@ -11,7 +11,7 @@ import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { CardDataSchema, OrderStatus } from "@/lib/validation";
+import { CardDataSchema, isEditable, OrderStatus } from "@/lib/validation";
 import { getTemplateById } from "@/config/card-templates";
 import { CardEditClient } from "./CardEditClient";
 import { ResendLinkButton } from "./ResendLinkButton";
@@ -28,12 +28,6 @@ interface PageProps {
   params: { locale: string; orderId: string };
   searchParams: { t?: string };
 }
-
-const NON_EDITABLE_STATUSES = new Set<string>([
-  OrderStatus.PENDING_PAYMENT,
-  OrderStatus.CANCELLED,
-  OrderStatus.REFUNDED,
-]);
 
 export default async function CardEditPage({ params, searchParams }: PageProps) {
   const { orderId } = params;
@@ -64,7 +58,7 @@ export default async function CardEditPage({ params, searchParams }: PageProps) 
     throw err;
   }
 
-  if (NON_EDITABLE_STATUSES.has(order.status)) {
+  if (!isEditable(order.status)) {
     return (
       <EditRejectedView
         reason="not_editable"
@@ -116,8 +110,6 @@ export default async function CardEditPage({ params, searchParams }: PageProps) 
           ? (order as { visibility?: string }).visibility
           : "unlisted") as "public" | "unlisted" | "private"
       }
-      openToNetworking={(order as { openToNetworking?: boolean }).openToNetworking ?? false}
-      acceptingClients={(order as { acceptingClients?: boolean }).acceptingClients ?? false}
       cardLocale={
         (["de", "en", "tr"].includes(order.locale) ? order.locale : "de") as
           | "de"
@@ -144,16 +136,21 @@ function EditRejectedView({
   orderId: string;
   locale: "en" | "de" | "tr";
 }) {
+  const withoutLink = {
+    en: ["Open your card", "This page opens with your personal edit link. It is in the email about your card. If you no longer have it, we send it to you again."],
+    de: ["Ihre Karte öffnen", "Diese Seite öffnet sich mit Ihrem persönlichen Edit-Link. Er steht in der E-Mail zu Ihrer Karte. Falls Sie ihn nicht mehr haben, senden wir ihn erneut."],
+    tr: ["Kartınızı açın", "Bu sayfa kişisel düzenleme linkinizle açılır. Link, kartınızla ilgili e-postadadır. Artık sizde yoksa yeniden göndeririz."],
+  }[locale];
+
   const titleByReason: Record<string, string> = {
-    missing_token: "Link incomplete",
+    missing_token: withoutLink[0],
     not_found: "Order not found",
     bad_token: "This edit link is not valid",
     not_editable: "This order can no longer be edited here",
   };
 
   const bodyByReason: Record<string, string> = {
-    missing_token:
-      "The edit link you opened is missing its security token. Please re-open the link from your OpSolid order email.",
+    missing_token: withoutLink[1],
     not_found:
       "We could not find an order with that ID. Please check the link in your order email.",
     bad_token:

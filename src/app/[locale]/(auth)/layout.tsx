@@ -13,7 +13,7 @@ export default function AuthLayout({
         <div>
           {/* Brand mark */}
           <div className="flex items-center gap-2.5 mb-16">
-            <span className="text-sm font-semibold tracking-[0.12em] uppercase text-copper-500 font-mono">
+            <span className="text-sm font-semibold tracking-[0.12em] uppercase text-copper-700 font-mono">
               {SITE_CONFIG.name}
             </span>
           </div>
@@ -25,7 +25,7 @@ export default function AuthLayout({
               <br />
               <span className="text-copper-500">that work for you.</span>
             </h1>
-            <p className="text-ink-300 text-base leading-relaxed mb-10">
+            <p className="text-ink-200 text-base leading-relaxed mb-10">
               Share your contact, portfolio, and links from a single card.
               Always current — no printing required.
             </p>
@@ -52,7 +52,7 @@ export default function AuthLayout({
                   </span>
                   <div>
                     <span className="block text-sm font-medium text-ink-200">{item.label}</span>
-                    <span className="block text-sm text-ink-400">{item.detail}</span>
+                    <span className="block text-sm text-ink-200">{item.detail}</span>
                   </div>
                 </li>
               ))}
@@ -61,7 +61,7 @@ export default function AuthLayout({
         </div>
 
         {/* Bottom stamp */}
-        <p className="text-xs text-ink-500 tracking-wide">
+        <p className="text-xs text-ink-200 tracking-wide">
           &copy; {new Date().getFullYear()} {SITE_CONFIG.name} &mdash; Germany
         </p>
       </div>
@@ -70,7 +70,7 @@ export default function AuthLayout({
       <div className="flex-1 flex flex-col items-center justify-center px-6 py-16 lg:py-12">
         {/* Mobile brand mark */}
         <div className="lg:hidden mb-8 self-start">
-          <span className="text-sm font-semibold tracking-[0.12em] uppercase text-copper-500 font-mono">
+          <span className="text-sm font-semibold tracking-[0.12em] uppercase text-copper-700 font-mono">
             {SITE_CONFIG.name}
           </span>
         </div>

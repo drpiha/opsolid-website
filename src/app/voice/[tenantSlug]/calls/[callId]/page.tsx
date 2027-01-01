@@ -18,6 +18,7 @@ import {
   User2,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { requireTenantPage } from "@/lib/voice/auth/tenant-page";
 import PageHeader from "@/components/voice/dashboard/PageHeader";
 import TranscriptViewer, {
   type TranscriptSegment,
@@ -73,6 +74,7 @@ export default async function CallDetailPage({
   searchParams,
 }: PageProps) {
   const { tenantSlug, callId } = await params;
+  await requireTenantPage(tenantSlug);
   const { token = "" } = await searchParams;
 
   const call = await prisma.voiceCall.findUnique({

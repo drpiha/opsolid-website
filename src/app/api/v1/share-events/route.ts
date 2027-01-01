@@ -24,6 +24,7 @@ import { requireBearerUser } from "@/lib/api/v1/bearer-only";
 import { errorJson, readJsonBody } from "@/lib/api/v1/errors";
 import { applyCors, corsPreflight } from "@/lib/api/v1/cors";
 import { rateLimit } from "@/lib/api/v1/rate-limit";
+import { isRetiredSample } from "@/lib/cards/retired-samples";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -84,9 +85,9 @@ export async function POST(req: Request) {
     // to see it in their analytics.
     const card = await prisma.cardOrder.findUnique({
       where: { id: parsed.data.sourceCardId },
-      select: { id: true, status: true },
+      select: { id: true, slug: true, status: true },
     });
-    if (!card || card.status !== "PUBLISHED") {
+    if (!card || card.status !== "PUBLISHED" || isRetiredSample(card.slug)) {
       return applyCors(errorJson("not_found", "Card not found.", 404), req);
     }
 

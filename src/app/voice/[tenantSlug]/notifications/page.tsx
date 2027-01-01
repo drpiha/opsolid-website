@@ -3,6 +3,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { requireTenantPage } from "@/lib/voice/auth/tenant-page";
 import PageHeader from "@/components/voice/dashboard/PageHeader";
 import NotificationsClient from "./NotificationsClient";
 
@@ -19,6 +20,7 @@ export default async function NotificationsPage({
   searchParams,
 }: PageProps) {
   const { tenantSlug } = await params;
+  await requireTenantPage(tenantSlug);
   const { token = "" } = await searchParams;
 
   const tenant = await prisma.voiceTenant.findUnique({

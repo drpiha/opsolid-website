@@ -21,6 +21,7 @@ export function Section({
   h,
   lede,
   cta,
+  cta2,
   locale,
   children,
   wide,
@@ -38,6 +39,7 @@ export function Section({
   h: string;
   lede?: string;
   cta?: Href;
+  cta2?: Href;
   locale: L3;
   children?: ReactNode;
   /** The H2 may run the full head width (media bands). */
@@ -81,10 +83,12 @@ export function Section({
         {children}
         {cta && (
           <div className="wk-sec-cta">
-            <LinkTo link={cta} locale={locale} className={`${linkDeep} v7-link`}>
-              {cta.label}
-              <span aria-hidden="true">→</span>
-            </LinkTo>
+            {(cta2 ? [cta, cta2] : [cta]).map((link) => (
+              <LinkTo key={link.label} link={link} locale={locale} className={`${linkDeep} v7-link`}>
+                {link.label}
+                <span aria-hidden="true">→</span>
+              </LinkTo>
+            ))}
           </div>
         )}
       </div>

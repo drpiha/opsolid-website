@@ -1,14 +1,14 @@
 // =============================================================================
 // POST /api/inbox/channels/whatsapp/setup
 //
-// Register a 360dialog (or Cloud-API-compatible) WhatsApp Business number
+// Register a 360dialog WhatsApp Business number
 // for the authenticated user.
 //
 // Body: {
 //   apiKey:        string     // D360-API-KEY from the 360dialog hub
 //   phoneNumberId: string     // your business number, E.164 without +
 //   label?:        string
-//   baseUrl?:      string     // override for Twilio / staging tunnels
+//   baseUrl?:      string     // another host of 360dialog, such as its sandbox
 // }
 //
 // Returns the webhook URL the user (or our automated setup script) wires
@@ -19,7 +19,9 @@
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { AuthError, requireUser } from "@/lib/auth/require-user";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { AuthError } from "@/lib/auth/require-user";
+import { D360_HOST } from "@/lib/inbox/channels/whatsapp/client";
 import { upsertChannel, ChannelOwnershipError } from "@/lib/inbox/repository";
 
 export const runtime = "nodejs";
@@ -31,13 +33,13 @@ const Schema = z.object({
     .trim()
     .regex(/^[0-9]{8,18}$/, "phone number must be digits only (no +)"),
   label: z.string().trim().max(80).optional(),
-  baseUrl: z.string().url().optional(),
+  baseUrl: z.string().regex(D360_HOST).optional(),
 });
 
 export async function POST(req: Request) {
   let user;
   try {
-    user = await requireUser(req);
+    user = await requireAdmin(req);
   } catch (err) {
     if (err instanceof AuthError) return err.toResponse();
     throw err;

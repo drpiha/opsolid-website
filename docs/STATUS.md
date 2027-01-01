@@ -4,6 +4,8 @@
 **Aktif dal:** `cod/opso-product-launch` (güncel `origin/main` 9385964 üzerinden)
 **Kanonik canlı panel.** Her oturum başında okunur, sonunda güncellenir.
 
+**Emekli:** eski web kartı akışı (sipariş, hızlı oluşturma, keşfet, web kaydı). Kartlar OpSo uygulamasında yapılır; mevcut kartlar ve hesaplar sahipleri için çalışmaya devam eder. Aşağıdaki eski notlar kayıttır.
+
 ---
 
 ## 2026-09-17 — OpSo fiziksel kart, hesap ve paylaşım güvenliği

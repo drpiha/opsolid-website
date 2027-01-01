@@ -15,6 +15,7 @@ import {
   Timer,
 } from "lucide-react";
 import { prisma } from "@/lib/prisma";
+import { requireTenantPage } from "@/lib/voice/auth/tenant-page";
 import BusyHourHeatmap, {
   type BusyCell,
 } from "@/components/voice/dashboard/BusyHourHeatmap";
@@ -38,6 +39,7 @@ export default async function AnalyticsPage({
   searchParams,
 }: PageProps) {
   const { tenantSlug } = await params;
+  await requireTenantPage(tenantSlug);
   await searchParams; // token already validated in layout
 
   const tenant = await prisma.voiceTenant.findUnique({

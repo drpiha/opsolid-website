@@ -47,7 +47,8 @@ export type Href =
   | { label: string; href: `https://${string}` };
 
 /** A same-origin image in /public with its intrinsic size. */
-export type Img = { src: string; w: number; h: number; alt: string };
+/** `ground`: the colour a phone frame shows until the picture is there (default: dark). Set it for light screens. */
+export type Img = { src: string; w: number; h: number; alt: string; ground?: string };
 
 export type Frame = "none" | "browser" | "phone";
 
@@ -59,7 +60,9 @@ export type Frame = "none" | "browser" | "phone";
 export type Media =
   /** `labels`: the four stage names drawn under the figure, per page (default: the consulting flow). */
   | { kind: "svg"; name: "squares" | "flow"; alt: string; caption?: string; fig?: string; labels?: [string, string, string, string] }
-  | { kind: "image"; img: Img; frame?: Frame; caption?: string; fig?: string; ai?: boolean }
+  /** `cut` (phone frame only): the phone is larger than its stage and runs out of the bottom edge. The file must end where
+   *  nothing is cut through; its `w` and `h` give the frame its shape. */
+  | { kind: "image"; img: Img; frame?: Frame; cut?: true; caption?: string; fig?: string; ai?: boolean }
   | {
       kind: "video";
       poster: Img;
@@ -86,6 +89,8 @@ export type SectionBase = {
   /** Answer-first lede under the H2: one or two plain sentences that answer the section's question. */
   lede?: string;
   cta?: Href;
+  /** A second text link beside `cta` (the two app stores). */
+  cta2?: Href;
   /** One step more space above: a dense section that follows another dense section. */
   airy?: boolean;
   /** Section ground; omitted: V7Page alternates paper and sheet from the first block. */

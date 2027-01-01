@@ -13,16 +13,18 @@
 //   • RIGHT: customer's chosen QR style fetched from /api/qr/[slug]?logo=1,
 //           inside a rounded white panel with a brand-accent border
 //
-// Caching: s-maxage=60 + stale-while-revalidate so edits propagate within a
-// minute without hammering the renderer. Non-PUBLISHED orders return 404
-// to avoid leaking pre-publish data.
+// Caching: drawn once and kept in memory (src/lib/cards/drawn-once.ts); a
+// change of the card makes a new one. Non-PUBLISHED orders return 404 to
+// avoid leaking pre-publish data.
 // =============================================================================
 
 import { ImageResponse } from "next/og";
 import { prisma } from "@/lib/prisma";
+import type { CardOrder } from "@/generated/prisma";
+import { drawnOnce } from "@/lib/cards/drawn-once";
 import { CardDataSchema } from "@/lib/validation";
 import { renderQr } from "@/lib/qr/styled-server";
-import { absoluteAssetUrl } from "@/lib/storage";
+import { loadOwnPicture, pictureDataUrl } from "@/lib/own-picture";
 import { getSiteUrl } from "@/lib/stripe";
 import { publicCardUrlFor } from "@/lib/card-host";
 import { canPublishCardPreview } from "@/lib/card-share-visibility";
@@ -56,7 +58,7 @@ interface SavedQrStyle {
 }
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: { slug: string } }
 ) {
   const order = await prisma.cardOrder.findUnique({
@@ -65,7 +67,10 @@ export async function GET(
   if (!order || !canPublishCardPreview(order)) {
     return new Response("Not found", { status: 404, headers: { "Cache-Control": "no-store" } });
   }
+  return drawnOnce(req, ["og.png", order.id, order.updatedAt], () => draw(order, params.slug));
+}
 
+async function draw(order: CardOrder, slug: string): Promise<Response> {
   const parsed = CardDataSchema.safeParse(order.cardData);
   const name = parsed.success ? parsed.data.name : order.contactName;
   const title = parsed.success ? parsed.data.title ?? "" : "";
@@ -79,7 +84,7 @@ export async function GET(
   // configured via NEXT_PUBLIC_CARD_HOST (see src/lib/card-host.ts — the old
   // bare `card.opsolid.de` fallback 404'd because that host serves the
   // separate Verso app, which broke every QR rendered into this image).
-  const publicUrl = publicCardUrlFor(params.slug);
+  const publicUrl = publicCardUrlFor(slug);
   // Internal QR target — used as the data payload for the QR code itself.
   const qrTarget = publicUrl;
 
@@ -87,6 +92,10 @@ export async function GET(
   // /api/qr/[slug]) so the OG image is fully self-contained — next/og's image
   // fetcher can be flaky for same-origin URLs during ISR generation.
   const saved = (order.qrStyle ?? null) as SavedQrStyle | null;
+  const [center, photo] = await Promise.all([
+    loadOwnPicture(saved?.withLogo && order.logoPath ? order.logoPath : saved?.withPhoto ? order.photoPath : null, siteUrl),
+    loadOwnPicture(order.photoPath, siteUrl),
+  ]);
   let qrDataUrl: string;
   try {
     const { bytes } = await renderQr({
@@ -98,12 +107,7 @@ export async function GET(
       size: QR_PIXEL_SIZE,
       // Centered logo or photo when configured. The QR endpoint mirrors this
       // logic — we keep them in sync so /api/qr and the OG image agree.
-      centerImageUrl:
-        saved?.withLogo && order.logoPath
-          ? absoluteAssetUrl(order.logoPath, siteUrl)
-          : saved?.withPhoto && order.photoPath
-          ? absoluteAssetUrl(order.photoPath, siteUrl)
-          : undefined,
+      centerImage: pictureDataUrl(center),
     });
     qrDataUrl = `data:image/png;base64,${bytes.toString("base64")}`;
   } catch (err) {
@@ -114,9 +118,7 @@ export async function GET(
       "data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='320' height='320'/%3E";
   }
 
-  const photoUrl = order.photoPath
-    ? absoluteAssetUrl(order.photoPath, siteUrl)
-    : null;
+  const photoUrl = pictureDataUrl(photo);
 
   return new ImageResponse(
     (
@@ -288,12 +290,6 @@ export async function GET(
         </div>
       </div>
     ),
-    {
-      width: WIDTH,
-      height: HEIGHT,
-      headers: {
-        "Cache-Control": "no-store, max-age=0",
-      },
-    }
+    { width: WIDTH, height: HEIGHT }
   );
 }

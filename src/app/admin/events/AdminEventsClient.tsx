@@ -185,9 +185,6 @@ function EventCard({
   siteUrl: string;
   onToggle: () => void;
 }) {
-  // Quick-create is the invite landing page — five fields, instant publish.
-  // The detailed order form stays reachable from a link on that page.
-  const inviteUrl = `${siteUrl}/tr/card/new?event=${ev.slug}`;
   const directoryUrl = `${siteUrl}/tr/events/${ev.slug}`;
   const dates = `${ev.startAt.slice(0, 10)} → ${ev.endAt.slice(0, 10)}`;
 
@@ -223,7 +220,6 @@ function EventCard({
         </button>
       </div>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <LinkChip label="Invite link (create card)" value={inviteUrl} />
         <LinkChip label="Directory (participants)" value={directoryUrl} />
       </div>
     </div>

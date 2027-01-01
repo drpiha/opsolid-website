@@ -69,13 +69,12 @@ test("the six retired Journal posts 301 to the page on the same topic; live post
   }
 });
 
-test("legacy card entry points go to /opso, exact only", () => {
-  for (const p of ["/card/new", "/signup", "/products/digital-card", "/products/digital-card/gallery", "/card-preview"]) {
-    assert.equal(getRetiredRedirectTarget(p), "/opso");
-    assert.equal(getRetiredRedirectTarget(`${p}/`), "/opso");
+test("every page of the retired web-card product goes to /opso, sub-paths too", () => {
+  for (const p of ["/card/new", "/signup", "/onboarding", "/discover", "/c/preview", "/card-preview", "/products/digital-card"]) {
+    for (const path of [p, `${p}/`, `${p}/x`, `${p}/x/y`]) assert.equal(getRetiredRedirectTarget(path), "/opso", path);
   }
-  assert.equal(getRetiredRedirectTarget("/products/digital-card/gallery/x"), null);
-  assert.equal(getRetiredRedirectTarget("/card-preview/x"), null);
+  assert.equal(getRetiredRedirectTarget("/products/digital-card/thanks/abc"), "/opso");
+  assert.equal(getRetiredRedirectTarget("/products/digital-card/gallery"), "/opso");
 });
 
 test("older pages land on the current pages in one hop", () => {
@@ -93,9 +92,6 @@ test("older pages land on the current pages in one hop", () => {
   assert.equal(R.internalToPublic("en", "/kontakt"), "/contact");
   assert.equal(R.internalToPublic("tr", "/kontakt"), "/iletisim");
   assert.equal(getRetiredRedirectTarget("/pricing"), "/kontakt");
-  // the OpSo flow under /products/digital-card/* keeps working (the gallery is retired, see above)
-  assert.equal(getRetiredRedirectTarget("/products/digital-card/thanks"), null);
-  assert.equal(getRetiredRedirectTarget("/products/digital-card/thanks/abc"), null);
 });
 
 test("decision 73: the consulting page moved to ki-assistenten", () => {
@@ -128,7 +124,7 @@ test("the Produkte page is live in every locale and /products stays an exact-onl
   assert.equal(R.publicToInternal("en", "/our-products"), "/produkte");
   assert.equal(R.publicToInternal("tr", "/urunler"), "/produkte");
   assert.equal(getRetiredRedirectTarget("/products"), "/ki-beratung");
-  assert.equal(getRetiredRedirectTarget("/products/digital-card/thanks"), null);
+  assert.equal(getRetiredRedirectTarget("/products/x"), null);
 });
 
 test("object prototype names are not retired routes", () => {
@@ -165,8 +161,7 @@ test("a retired target converts to one public hop per locale", () => {
 
 test("working routes are never redirected", () => {
   for (const p of [
-    "/card/edit/abc", "/card/manage/abc", "/card/new/step", "/products/digital-card/thanks",
-    "/c/slug", "/login", "/dashboard/cards", "/opso", "/ki-schulungen", "/ueber-uns", "/ki-beratung", "/about", "/contact",
+    "/card/edit/abc", "/card/manage/abc", "/c/slug", "/login", "/magic-link", "/events/some-fair", "/dashboard/cards", "/opso", "/ki-schulungen", "/ueber-uns", "/ki-beratung", "/about", "/contact",
     "/kontakt", "/datenschutz", "/privacy", "/iletisim",
   ]) {
     assert.equal(getRetiredRedirectTarget(p), null, p);

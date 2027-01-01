@@ -15,7 +15,8 @@
 
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
-import { requireUser, AuthError } from "@/lib/auth/require-user";
+import { requireAdmin } from "@/lib/auth/require-admin";
+import { AuthError } from "@/lib/auth/require-user";
 import { upsertChannel, ChannelOwnershipError } from "@/lib/inbox/repository";
 
 export const runtime = "nodejs";
@@ -25,7 +26,7 @@ const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export async function POST(req: Request) {
   let user;
   try {
-    user = await requireUser(req);
+    user = await requireAdmin(req);
   } catch (err) {
     if (err instanceof AuthError) return err.toResponse();
     throw err;

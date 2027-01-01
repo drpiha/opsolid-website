@@ -1,5 +1,7 @@
 # Digital Card — Self-Serve Order Flow
 
+> **Retired.** Cards are made in the OpSo app now. This page describes the former flow and is kept as a record.
+
 This file documents the order flow that replaced the lead form on
 `/products/digital-card`. It's what a customer goes through, and what you
 need to keep running in production.

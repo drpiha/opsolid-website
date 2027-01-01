@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import * as Sentry from "@sentry/nextjs";
+import { smallText } from "@/lib/small-body";
 
 export const runtime = "nodejs";
 
@@ -14,13 +15,8 @@ export const runtime = "nodejs";
 // -----------------------------------------------------------------------------
 
 export async function POST(req: NextRequest) {
-  let rawBody: string;
-  try {
-    rawBody = await req.text();
-  } catch (err) {
-    Sentry.captureException(err, {
-      tags: { area: "voice-webhook", provider: "vapi", step: "read-body" },
-    });
+  const rawBody = await smallText(req, 4 * 1024 * 1024);
+  if (rawBody === null) {
     return NextResponse.json({ error: "Invalid request body" }, { status: 400 });
   }
 

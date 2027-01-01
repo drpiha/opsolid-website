@@ -14,6 +14,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { smallJson } from "@/lib/small-body";
 import { CardDataSchema } from "@/lib/validation";
 import { verifyPassword } from "@/lib/auth/password";
 import { hitWindow, clientIp } from "@/lib/auth/rate-limit";
@@ -53,7 +54,7 @@ export async function POST(
       );
     }
 
-    const body = await req.json().catch(() => null);
+    const body = await smallJson(req);
     const parsed = BodySchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

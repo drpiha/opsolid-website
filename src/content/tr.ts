@@ -871,6 +871,7 @@ export const content: Content = {
         saving: "Kaydediliyor …",
         savedSuccess: "Kaydedildi.",
         savedError: "Değişiklikler kaydedilemedi. Lütfen tekrar deneyin.",
+        savedTooOften: "Kısa sürede çok fazla değişiklik yapıldı. Lütfen daha sonra tekrar kaydedin.",
         shareHeading: "Kartınızı paylaşın",
         shareBody:
           "LinkedIn, Instagram veya e-posta imzanız için 1200×630 boyutunda görseli indirin.",
@@ -1743,18 +1744,6 @@ export const content: Content = {
   },
 
   auth: {
-    signup: {
-      title: "Hesap oluştur",
-      subtitle: "Ücretsiz hesabınızı e-posta giriş bağlantısı veya Google ile oluşturun. Şifre gerekmez.",
-      emailLabel: "E-posta adresi",
-      nameLabel: "Ad (isteğe bağlı)",
-      passwordLabel: "Şifre",
-      magicLinkCta: "Sihirli bağlantı gönder",
-      passwordCta: "veya şifre ile devam et",
-      alreadyHaveAccount: "Zaten hesabınız var mı?",
-      signInLink: "Giriş yap",
-      expandPassword: "+ şifre ekle",
-    },
     login: {
       title: "Tekrar hoş geldiniz",
       subtitle: "Dijital kartvizitlerinizi yönetmek için giriş yapın.",
@@ -1763,15 +1752,16 @@ export const content: Content = {
       magicLinkCta: "Sihirli bağlantı gönder",
       passwordCta: "Önceden doğrulanmış hesabın şifresini kullan",
       legacyPasswordHelp: "E-postası önceden doğrulanmış hesaplar şifreyle giriş yapmaya devam edebilir. Şifrenizi e-postanızı doğrulamadan önce oluşturduysanız e-posta giriş bağlantısını veya Google'ı kullanın. Önceki şifreniz ilk e-posta doğrulamasında kaldırılır.",
-      dontHaveAccount: "Hesabınız yok mu?",
-      signUpLink: "Hesap oluştur",
+      newCards: "Yeni kartlar uygulamada oluşturulur.",
+      newCardsLink: "OpSo'yu gör",
       expandPassword: "+ şifre kullan",
       orDivider: "veya",
       googleCta: "Google ile devam et",
     },
     magicLink: {
       title: "Gelen kutunuzu kontrol edin",
-      subtitle: "Giriş bağlantısı gönderildi:",
+      subtitle: "Bu adrese ait bir hesap ya da kart varsa giriş bağlantısı yolda:",
+      limit: "Bir adrese saatte en fazla beş bağlantı gider.",
       resendCta: "Bağlantıyı yeniden gönder",
       sentToEmail: "Bağlantı gönderildi:",
       resendCooldown: "Yeniden gönderme",
@@ -1780,13 +1770,10 @@ export const content: Content = {
     },
     errors: {
       invalid_email: "Lütfen geçerli bir e-posta adresi girin.",
-      weak_password: "Şifre en az 12 karakter olmalı ve en az bir harf ve bir rakam içermelidir.",
-      email_in_use: "Bu e-posta zaten kayıtlı. Giriş yapmayı deneyin.",
+      no_account: "Bu e-posta adresine ait bir hesap yok.",
       invalid_credentials: "Geçersiz e-posta veya şifre.",
       rate_limited: "Çok fazla istek - lütfen birkaç dakika bekleyip tekrar deneyin.",
       generic: "Bir şeyler yanlış gitti. Lütfen tekrar deneyin.",
-      invalid_input: "Lütfen girişinizi kontrol edip tekrar deneyin.",
-      email_unavailable: "Bu e-posta kayıt için kullanılamaz.",
     },
   },
 

@@ -29,7 +29,11 @@ export function LoginClient({ locale, googleEnabled = false }: Props) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  // Google sign-in comes back here with ?error=…
+  const [submitError, setSubmitError] = useState<string | null>(() => {
+    const code = searchParams.get("error");
+    return !code ? null : code === "no_account" ? errs.no_account : errs.generic;
+  });
   const [submitting, setSubmitting] = useState<"magic" | "password" | null>(null);
 
   function validateEmail(value: string): boolean {
@@ -104,12 +108,12 @@ export function LoginClient({ locale, googleEnabled = false }: Props) {
       <h1 className="font-display text-2xl font-semibold text-ink tracking-tight mb-2">
         {s.title}
       </h1>
-      <p className="text-sm text-ink-400 mb-8">{s.subtitle}</p>
+      <p className="text-sm text-ink-200 mb-8">{s.subtitle}</p>
 
       {submitError && (
         <div
           role="alert"
-          className="mb-5 rounded-md border border-signal-err/30 bg-signal-err/8 px-4 py-3 text-sm text-signal-err"
+          className="mb-5 rounded-md border border-signal-err/30 bg-signal-err/8 px-4 py-3 text-sm text-[#8F3530]"
         >
           {submitError}
         </div>
@@ -123,7 +127,7 @@ export function LoginClient({ locale, googleEnabled = false }: Props) {
         <div>
           <label
             htmlFor="email"
-            className="block text-xs font-medium text-ink-300 mb-1.5"
+            className="block text-xs font-medium text-ink-200 mb-1.5"
           >
             {s.emailLabel}
           </label>
@@ -144,7 +148,7 @@ export function LoginClient({ locale, googleEnabled = false }: Props) {
             className="field w-full"
           />
           {emailError && (
-            <p id="email-err" className="mt-1 text-xs text-signal-err">
+            <p id="email-err" className="mt-1 text-xs text-[#8F3530]">
               {emailError}
             </p>
           )}
@@ -152,10 +156,10 @@ export function LoginClient({ locale, googleEnabled = false }: Props) {
 
         {showPassword && (
           <div>
-            <p className="mb-3 text-xs leading-relaxed text-ink-400">{s.legacyPasswordHelp}</p>
+            <p className="mb-3 text-xs leading-relaxed text-ink-200">{s.legacyPasswordHelp}</p>
             <label
               htmlFor="password"
-              className="block text-xs font-medium text-ink-300 mb-1.5"
+              className="block text-xs font-medium text-ink-200 mb-1.5"
             >
               {s.passwordLabel}
             </label>
@@ -188,7 +192,7 @@ export function LoginClient({ locale, googleEnabled = false }: Props) {
           <button
             type="button"
             onClick={() => setShowPassword(true)}
-            className="block w-full text-center text-xs text-ink-500 hover:text-copper-500 transition-colors"
+            className="block w-full text-center text-xs text-ink-200 hover:text-copper-700 transition-colors"
           >
             {s.passwordCta}
           </button>
@@ -200,7 +204,7 @@ export function LoginClient({ locale, googleEnabled = false }: Props) {
               setPassword("");
               setSubmitError(null);
             }}
-            className="block w-full text-center text-xs text-ink-500 hover:text-copper-500 transition-colors"
+            className="block w-full text-center text-xs text-ink-200 hover:text-copper-700 transition-colors"
           >
             {s.magicLinkCta}
           </button>
@@ -212,7 +216,7 @@ export function LoginClient({ locale, googleEnabled = false }: Props) {
         <>
           <div className="mt-6 flex items-center gap-3">
             <div className="h-px flex-1 bg-line" />
-            <span className="text-[11px] font-medium uppercase tracking-wider text-ink-500">
+            <span className="text-[11px] font-medium uppercase tracking-wider text-ink-200">
               {s.orDivider}
             </span>
             <div className="h-px flex-1 bg-line" />
@@ -233,13 +237,13 @@ export function LoginClient({ locale, googleEnabled = false }: Props) {
         </>
       )}
 
-      <p className="mt-6 text-center text-xs text-ink-500">
-        {s.dontHaveAccount}{" "}
+      <p className="mt-6 text-center text-xs text-ink-200">
+        {s.newCards}{" "}
         <Link
-          href={`/${safeLocale}/signup`}
-          className="text-copper-500 hover:underline"
+          href={`/${safeLocale}/opso`}
+          className="text-copper-700 underline underline-offset-2"
         >
-          {s.signUpLink}
+          {s.newCardsLink}
         </Link>
       </p>
     </div>

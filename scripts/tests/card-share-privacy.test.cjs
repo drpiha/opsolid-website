@@ -19,13 +19,15 @@ function harness(order) {
       '@/lib/prisma': { prisma: { cardOrder: { findUnique: async () => order } } },
       '@/lib/validation': { CardDataSchema: { safeParse: () => ({ success: true, data: order.cardData }) } },
       '@/lib/qr/styled-server': { renderQr: async () => ({ bytes: Buffer.from('synthetic') }) },
-      '@/lib/storage': { absoluteAssetUrl: () => { throw new Error('No protected image may be loaded'); } },
+      '@/lib/own-picture': { loadOwnPicture: () => { throw new Error('No protected image may be loaded'); }, pictureDataUrl: () => null },
+      '@/config/retired-sample-cards.json': require('../../src/config/retired-sample-cards.json'),
+      '@/lib/auth/rate-limit': { hitWindow: () => ({ ok: true }), clientIp: () => 'synthetic' },
       '@/lib/stripe': { getSiteUrl: () => 'https://example.test' },
       '@/lib/card-host': { publicCardUrlFor: () => 'https://example.test/c/synthetic', publicCardDisplayFor: () => 'example.test/c/synthetic' },
       'react/jsx-runtime': { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) },
     };
     const requireSafe = (id) => {
-      if (id === '@/lib/card-share-visibility') return load('src/lib/card-share-visibility.ts');
+      if (['@/lib/card-share-visibility', '@/lib/cards/retired-samples', '@/lib/cards/drawn-once'].includes(id)) return load(`src/lib/${id.slice(6)}.ts`);
       if (id in allowed) return allowed[id];
       throw new Error(`Unstubbed dependency: ${id}`);
     };
@@ -57,4 +59,12 @@ test('public and direct-link unlisted cards remain eligible without a password',
   for (const visibility of ['public', 'unlisted']) {
     assert.equal(canPublishCardPreview({ status: 'PUBLISHED', visibility, cardData: { name: 'Demo', password: '' } }), true);
   }
+});
+
+test('only a public card may be listed by search engines', () => {
+  const { mayBeIndexed } = harness(null).load('src/lib/card-share-visibility.ts');
+  const card = (visibility, extra = {}) => ({ status: 'PUBLISHED', visibility, cardData: { name: 'Demo' }, ...extra });
+  assert.equal(mayBeIndexed(card('public')), true);
+  for (const order of [null, card('unlisted'), card('private'), card('public', { status: 'DRAFT' }),
+    card('public', { cardData: { password: 'synthetic-hash' } })]) assert.equal(mayBeIndexed(order), false);
 });

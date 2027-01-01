@@ -38,7 +38,7 @@ export async function GET(
     await requireEditToken(req, order.id);
   } catch (err) {
     if (err instanceof EditTokenError) {
-      return NextResponse.json({ error: err.code }, { status: err.status });
+      return NextResponse.json({ error: "Karte nicht gefunden." }, { status: 404 });
     }
     throw err;
   }

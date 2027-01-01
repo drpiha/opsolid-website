@@ -10,7 +10,7 @@
 //       1. "Save to contacts" — downloads the owner's vCard (primary action)
 //       2. "I have a card" — expands to enter slug for exchange
 //
-// Slug discovery: ?visitor=<slug> query param > localStorage["myCardSlug"]
+// The visitor types the slug in once; localStorage["myCardSlug"] remembers it.
 // =============================================================================
 
 import { useEffect, useState } from "react";
@@ -107,13 +107,6 @@ export function ExchangeButton({ slug, primary, locale = "de" }: Props) {
 
   useEffect(() => {
     try {
-      const search = new URLSearchParams(window.location.search);
-      const fromQuery = (search.get("visitor") ?? "").trim();
-      if (fromQuery) {
-        setMySlug(fromQuery);
-        try { window.localStorage.setItem(LS_KEY, fromQuery); } catch { /* ignore */ }
-        return;
-      }
       const stored = window.localStorage.getItem(LS_KEY);
       if (stored?.trim()) setMySlug(stored.trim());
     } catch { /* SSR / privacy mode */ }

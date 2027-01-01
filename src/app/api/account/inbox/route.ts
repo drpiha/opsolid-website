@@ -24,6 +24,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { canPublishCardPreview } from "@/lib/card-share-visibility";
 import { requireUser, AuthError } from "@/lib/auth/require-user";
 
 export const runtime = "nodejs";
@@ -70,6 +71,8 @@ export async function GET(req: NextRequest) {
       senderCard: {
         select: {
           slug: true,
+          status: true,
+          visibility: true,
           contactName: true,
           photoPath: true,
           cardData: true,
@@ -190,7 +193,9 @@ export async function GET(req: NextRequest) {
   }
 
   const items = actions.map((a) => {
-    const data = (a.senderCard.cardData ?? {}) as Record<string, unknown>;
+    // A sender whose card nobody can open any more is named by the short name only.
+    const open = canPublishCardPreview(a.senderCard);
+    const data = ((open && a.senderCard.cardData) || {}) as Record<string, unknown>;
     const connectionId =
       connByPair.get(pairKey(a.receiverCardId, a.senderCardId)) ?? null;
     const lastMessage =
@@ -210,10 +215,10 @@ export async function GET(req: NextRequest) {
       resolvedAt: a.resolvedAt,
       sender: {
         slug: a.senderCard.slug,
-        name: a.senderCard.contactName,
+        name: open ? a.senderCard.contactName : null,
         title: (data.title as string) ?? null,
         company: (data.company as string) ?? null,
-        photoPath: a.senderCard.photoPath,
+        photoPath: open ? a.senderCard.photoPath : null,
       },
       receiverSlug: a.receiverCard.slug,
       connectionId,

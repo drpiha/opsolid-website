@@ -18,6 +18,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { EditTokenError, requireEditToken } from "@/lib/auth/edit-token";
+import { isEditable } from "@/lib/validation";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -85,6 +86,7 @@ export async function PATCH(
 ) {
   try {
     const order = await requireEditToken(req, params.orderId);
+    if (!isEditable(order.status)) return NextResponse.json({ error: "not_editable" }, { status: 409 });
 
     const body = await req.json().catch(() => null);
     const parsed = PatchSchema.safeParse(body);

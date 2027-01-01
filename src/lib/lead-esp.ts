@@ -12,6 +12,8 @@
 // never surface in the visitor's response.
 // =============================================================================
 
+import { postPublic } from "@/lib/post-public";
+
 type LeadPayload = {
   name: string;
   email: string | null;
@@ -95,7 +97,7 @@ async function forwardMailchimp(
     strOrNull(cfg.audienceId) ?? strOrNull(cfg.listId);
   if (!apiKey || !audienceId) return;
   // Mailchimp keys are suffixed with the datacenter id, e.g. `abcd1234-us21`.
-  const dc = apiKey.includes("-") ? apiKey.split("-").pop() : null;
+  const dc = /-([a-z]{2,4}\d{1,3})$/.exec(apiKey)?.[1];
   if (!dc) {
     console.warn("[lead-esp] mailchimp api key missing datacenter suffix");
     return;
@@ -182,29 +184,21 @@ async function forwardGenericWebhook(
 ): Promise<void> {
   const url = strOrNull(cfg.url);
   if (!url) return;
-  // We accept any https URL the owner pasted in. We do NOT require a signing
+  // Any public address the owner pasted in. We do NOT require a signing
   // secret here — the v0 spec is "raw webhook"; signing is a follow-up.
-  if (!/^https?:\/\//i.test(url)) return;
-
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      event: "lead.created",
-      slug: lead.slug,
-      leadId: lead.leadId,
-      name: lead.name,
-      email: lead.email,
-      phone: lead.phone,
-      company: lead.company,
-      message: lead.message,
-      interest: lead.interest,
-    }),
-    signal: AbortSignal.timeout(FORWARD_TIMEOUT_MS),
+  const body = JSON.stringify({
+    event: "lead.created",
+    slug: lead.slug,
+    leadId: lead.leadId,
+    name: lead.name,
+    email: lead.email,
+    phone: lead.phone,
+    company: lead.company,
+    message: lead.message,
+    interest: lead.interest,
   });
-  if (!res.ok) {
-    throw new Error(`webhook_${res.status}`);
-  }
+  const status = await postPublic(url, { "Content-Type": "application/json" }, body, FORWARD_TIMEOUT_MS);
+  if (status < 200 || status > 299) throw new Error(`webhook_${status}`);
 }
 
 // ---------- shared ----------

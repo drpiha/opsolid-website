@@ -22,12 +22,10 @@ async function harness(entry: string, prisma: unknown, claims = { userId, authen
         b.onResolve({ filter: /(?:^@\/lib\/auth\/jwt$|^\.\/jwt$)/ }, () => ({ path: "jwt", namespace: "mock" }));
         b.onResolve({ filter: /^@\/lib\/auth\/password$/ }, () => ({ path: "password", namespace: "mock" }));
         b.onResolve({ filter: /^@\/lib\/email\/client$/ }, () => ({ path: "email", namespace: "mock" }));
-        b.onResolve({ filter: /^@\/lib\/marketing\/consent$/ }, () => ({ path: "marketing", namespace: "mock" }));
         b.onLoad({ filter: /.*/, namespace: "mock" }, (arg) => ({ contents: arg.path === "prisma"
           ? "export const prisma = globalThis.testPrisma;"
           : arg.path === "password" ? "export const verifyPassword = (...args) => globalThis.testVerifyPassword(...args); export const hashPassword = async () => 'synthetic';"
           : arg.path === "email" ? "export const sendEmail = (...args) => globalThis.testSendEmail(...args);"
-          : arg.path === "marketing" ? "export const fireMarketingOptIn = async () => { throw new Error('Unexpected marketing side effect'); };"
           : "export const verifyAccessToken = async () => globalThis.testClaims; export const signAccessToken = async (id, at) => JSON.stringify({ id, at });" }));
       } }],
     }).then((r) => r.outputFiles[0].text);
@@ -242,27 +240,78 @@ test("real JWT signing and verification preserve the original proof millisecond"
   }
 });
 
-test("signup rejects password creation explicitly before database, mail or session side effects", async () => {
-  let effects = 0;
-  const source = await harness("src/app/api/auth/signup/route.ts", { user: { create: async () => { effects++; } } }, undefined,
-    { testSendEmail: async () => { effects++; } });
-  const response = await source.POST(new Request("https://opsolid.example/api/auth/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: user.email, password: "synthetic-only" }) }));
-  assert.equal(response.status, 422);
-  assert.equal((await response.json()).error.code, "password_signup_disabled");
-  assert.equal(effects, 0);
-  assert.equal(response.headers.get("set-cookie"), null);
+const json = (path: string, body: unknown) =>
+  new Request(`https://opsolid.example${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+test("a sign-in link goes only to an address with an account or a card; nobody can tell from the answer", async () => {
+  for (const path of ["/api/auth/magic-link", "/api/v1/auth/magic-link"]) {
+    const ask = async (account: unknown, cards: { slug: string | null }[] = []) => {
+      let links = 0; let mails = 0; const made: unknown[] = [];
+      const source = await harness(`src/app${path}/route.ts`, {
+        user: { findUnique: async () => account, upsert: async ({ create }: any) => { made.push(create); return { ...user, ...create, emailVerifiedAt: null }; } },
+        $queryRaw: async (_sql: unknown, email: string) => { assert.equal(email, "owner@example.test"); return cards; },
+        magicLinkToken: { create: async () => { links++; return {}; } },
+      }, undefined, { testSendEmail: async () => { mails++; return { ok: true }; } });
+      const response = await source.POST(json(path, { email: "Owner@Example.test", locale: "en", marketingOptIn: true }));
+      await new Promise(setImmediate);
+      return { status: response.status, cookie: response.headers.get("set-cookie"), body: await response.text(), links, mails, made };
+    };
+    const known = await ask(user, [{ slug: "emil-krause" }]);
+    assert.deepEqual([known.links, known.mails, known.made.length], [1, 1, 0], path);
+    const cardOnly = await ask(null, [{ slug: "tim-cook" }, { slug: "emil-krause" }]);
+    assert.deepEqual([cardOnly.links, cardOnly.mails], [1, 1], path);
+    assert.equal(JSON.stringify(cardOnly.made), '[{"email":"owner@example.test","locale":"en"}]', path);
+    for (const other of [await ask(null), await ask(null, [{ slug: "tim-cook" }])]) assert.deepEqual([other.links, other.mails, other.made.length], [0, 0, 0], path);
+    for (const answer of [known, cardOnly, await ask(null)]) assert.deepEqual([answer.status, answer.cookie, answer.body], [202, null, known.body], path);
+  }
 });
 
-test("passwordless signup issues only an email proof and never a session or access token", async () => {
-  let links = 0; let emails = 0;
-  const source = await harness("src/app/api/auth/signup/route.ts", {
-    user: { findUnique: async () => ({ ...user, emailVerifiedAt: null }) },
-    magicLinkToken: { create: async () => { links++; return {}; } },
-    session: { create: async () => { throw new Error("must not authenticate before proof"); } },
-  }, undefined, { testSendEmail: async () => { emails++; } });
-  const response = await source.POST(new Request("https://opsolid.example/api/auth/signup", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: user.email, locale: "en" }) }));
-  const payload = await response.json();
-  assert.equal(response.status, 202); assert.equal(payload.method, "magic_link");
-  assert.equal(payload.accessToken, undefined); assert.equal(response.headers.get("set-cookie"), null);
-  assert.equal(links, 1); assert.equal(emails, 1);
+test("a sign-in link is answered before the address is looked up, and mailed at most five times an hour", async () => {
+  for (const path of ["/api/auth/magic-link", "/api/v1/auth/magic-link"]) {
+    const asked = (n: number) => new Request(`https://opsolid.example${path}`, { method: "POST", headers: { "content-type": "application/json", "x-forwarded-for": `203.0.113.${n}` },
+      body: JSON.stringify({ email: "owner@example.test" }) });
+    const waiting = await harness(`src/app${path}/route.ts`, { user: { findUnique: () => new Promise(() => {}) } });
+    assert.equal((await waiting.POST(asked(1))).status, 202, path);
+
+    let mails = 0;
+    const source = await harness(`src/app${path}/route.ts`, { user: { findUnique: async () => user }, magicLinkToken: { create: async () => ({}) } }, undefined,
+      { testSendEmail: async () => { mails++; return { ok: true, messageId: "synthetic" }; } });
+    for (let n = 1; n <= 8; n++) assert.equal((await source.POST(asked(n))).status, 202, path);
+    await new Promise(setImmediate);
+    assert.equal(mails, 5, path);
+  }
+});
+
+test("Google proof of an address without an account and without a card creates nothing and signs nobody in", async () => {
+  let writes = 0;
+  const write = async () => { writes++; return {}; };
+  const prisma = { user: { findUnique: async () => null, create: write, upsert: write, update: write }, $queryRaw: async () => [], session: { create: write }, $transaction: write };
+  const claims = { aud: "synthetic-client", email: "new@example.test", email_verified: "true", name: "New Person" };
+  const fetch = async (url: string) => Response.json(String(url).includes("tokeninfo") ? claims : { id_token: "synthetic-id-token" });
+
+  const v1 = await harness("src/app/api/v1/auth/google/route.ts", prisma, undefined, { fetch });
+  const refused = await v1.POST(json("/api/v1/auth/google", { idToken: "synthetic-id-token" }));
+  assert.equal(refused.status, 403); assert.equal((await refused.json()).error.code, "no_account");
+
+  const { NextRequest } = createRequire(import.meta.url)("next/server");
+  const web = await harness("src/app/api/auth/google/callback/route.ts", prisma, undefined, { fetch });
+  const state = Buffer.from(JSON.stringify({ nonce: "synthetic", next: "/de/dashboard/cards", mobile: false, locale: "tr" })).toString("base64url");
+  const back = await web.GET(new NextRequest(`https://opsolid.example/api/auth/google/callback?code=synthetic&state=${state}`, { headers: { cookie: "opsolid_oauth_state=synthetic" } }));
+  assert.equal(new URL(back.headers.get("location")).pathname + new URL(back.headers.get("location")).search, "/tr/login?error=no_account");
+  assert.doesNotMatch(back.headers.get("set-cookie") ?? "", /refresh/i);
+  assert.equal(writes, 0);
+});
+
+test("Google proof of the address of a card made without an account signs its owner in", async () => {
+  const account = { id: "card-owner", email: "emil@example.test", emailVerifiedAt: null as Date | null, name: null, image: null, locale: "de", role: "USER" };
+  const made: unknown[] = []; let proofs = 0; const sessions: string[] = [];
+  const prisma = { user: { findUnique: async () => null, upsert: async (args: any) => { made.push([args.where, args.create, args.update]); return account; } },
+    $queryRaw: async () => [{ slug: "emil-krause" }], session: { create: async ({ data }: any) => { sessions.push(data.userId); return { id: "synthetic" }; } },
+    $transaction: async (fn: any) => fn({ user: { updateMany: async () => { proofs++; return { count: 1 }; }, findUnique: async () => ({ ...account, emailVerifiedAt: provedAt }) }, session: { updateMany: async () => ({ count: 0 }) } }) };
+  const claims = { aud: "synthetic-client", email: "Emil@Example.test", email_verified: "true", name: "Emil Krause" };
+  const v1 = await harness("src/app/api/v1/auth/google/route.ts", prisma, undefined, { fetch: async () => Response.json(claims) });
+  const answer = await v1.POST(json("/api/v1/auth/google", { idToken: "synthetic-id-token" }));
+  assert.equal(answer.status, 200); assert.equal((await answer.json()).user.id, "card-owner");
+  assert.equal(JSON.stringify(made), '[[{"email":"emil@example.test"},{"email":"emil@example.test","locale":"de"},{}]]');
+  assert.equal(proofs, 1); assert.deepEqual(sessions, ["card-owner"]);
 });

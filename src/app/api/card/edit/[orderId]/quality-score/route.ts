@@ -37,8 +37,6 @@ export async function GET(
         cardData: true,
         city: true,
         country: true,
-        openToNetworking: true,
-        acceptingClients: true,
       },
     });
 

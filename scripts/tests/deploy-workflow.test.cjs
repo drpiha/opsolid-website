@@ -17,6 +17,7 @@ const allowedRuns = [
   'node node_modules/typescript/bin/tsc --noEmit --incremental false',
   'node --import tsx --test scripts/tests/opso-web-account.test.mts',
   'node --import tsx --test scripts/tests/redirects.test.mts',
+  'node --import tsx --test scripts/tests/legacy-cards.test.mts',
   'node --test scripts/contact-route-guard.test.cjs',
   'node --import tsx --test scripts/tests/trainer-ack.test.mts',
   '! grep -rl "use server" src',

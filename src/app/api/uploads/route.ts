@@ -1,8 +1,9 @@
 // =============================================================================
-// POST /api/uploads
+// POST /api/uploads?order=<id>[&t=<editToken>]
 //
-// Accepts multipart/form-data with `file` and `kind` fields and persists the
-// asset via the storage adapter (filesystem in dev, Vercel Blob in prod).
+// Pictures and clips for a card that already exists, sent by its owner: signed in, or through the card's edit link.
+// Accepts multipart/form-data with `file` and `kind` fields and persists the asset via the storage adapter
+// (filesystem in dev, Vercel Blob in prod).
 //
 // Limits and types are centralized in src/lib/storage.ts so they stay in sync
 // with the QR-art generation pipeline (which writes via the same adapter).
@@ -12,35 +13,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { putAsset, STORAGE_LIMITS } from "@/lib/storage";
 import { readVideoDurationSeconds } from "@/lib/video-duration";
 import { getOptionalUser } from "@/lib/auth/require-user";
-import { hitWindow, clientIp } from "@/lib/auth/rate-limit";
+import { EditTokenError, requireCardEditAccess } from "@/lib/auth/edit-token";
+import { uploadRefusal } from "@/lib/cards/owner-upload";
 
 export const runtime = "nodejs";
 
 const ALLOWED_KINDS = new Set(["photo", "logo", "gallery", "video"]);
-
-// Anonymous-first: a visitor creates a free card with NO account, so the
-// card-builder form must be able to upload a photo/logo before any user or
-// editToken exists. We therefore allow unauthenticated uploads for these
-// image kinds, but cap them per-IP so the open endpoint can't be abused as
-// free file hosting. Logged-in members bypass the cap. Type + size limits
-// below still apply to everyone.
-const ANON_UPLOADS_PER_HOUR = 30;
+const REFUSED = {
+  409: "This card is closed.",
+  413: `File too large (max ${STORAGE_LIMITS.maxVideoBytesHuman})`,
+  429: "Too many uploads — please try again later.",
+};
 
 export async function POST(req: NextRequest) {
-  const user = await getOptionalUser(req);
-  if (!user) {
-    const rl = hitWindow(
-      `upload::${clientIp(req)}`,
-      ANON_UPLOADS_PER_HOUR,
-      60 * 60 * 1000,
-    );
-    if (!rl.ok) {
-      return NextResponse.json(
-        { error: "Too many uploads — please try again later." },
-        { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds ?? 60) } },
-      );
+  // Who is asking and how large the request is are settled before a single byte of it is read.
+  let refused: ReturnType<typeof uploadRefusal>;
+  try {
+    const wanted = new URL(req.url).searchParams.get("order") ?? "";
+    const card = await requireCardEditAccess(req, wanted, await getOptionalUser(req));
+    refused = uploadRefusal(req, card, STORAGE_LIMITS.maxVideoBytes);
+  } catch (err) {
+    if (err instanceof EditTokenError) {
+      return NextResponse.json({ error: err.code }, { status: err.status });
     }
+    throw err;
   }
+  if (refused) return NextResponse.json({ error: REFUSED[refused] }, { status: refused });
 
   const form = await req.formData();
   const file = form.get("file");

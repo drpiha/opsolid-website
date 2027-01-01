@@ -5,13 +5,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { EditTokenError, requireEditToken } from "@/lib/auth/edit-token";
+import { canPublishCardPreview } from "@/lib/card-share-visibility";
 
 export const runtime = "nodejs";
 
-/** Wrap a CSV field in double-quotes and escape internal double-quotes as "". */
+/**
+ * Wrap a CSV field in double-quotes and escape internal double-quotes as "". Text that a spreadsheet would run as a formula
+ * gets a leading ', also behind a semicolon, tab or line break, where a program with other settings starts a new cell.
+ */
 function csvField(value: string | null | undefined): string {
   const str = value == null ? "" : String(value);
-  return `"${str.replace(/"/g, '""')}"`;
+  if (/^ *[+-][\d ()/.-]*$/.test(str)) return `"${str}"`; // a phone number
+  return `"${str.replace(/(^|[;\t\r\n])([ "']*)(?=[=+\-@\uFF1D\uFF0B\uFF0D\uFF20])/g, "$1'$2").replace(/"/g, '""')}"`;
 }
 
 function csvRow(fields: (string | null | undefined)[]): string {
@@ -62,6 +67,8 @@ export async function GET(
           visitorCard: {
             select: {
               slug: true,
+              status: true,
+              visibility: true,
               cardData: true,
             },
           },
@@ -118,7 +125,7 @@ export async function GET(
     }
 
     for (const conn of connections) {
-      const cardData = conn.visitorCard.cardData as {
+      const cardData = (canPublishCardPreview(conn.visitorCard) ? conn.visitorCard.cardData : null) as {
         name?: string;
         email?: string;
         phone?: string;

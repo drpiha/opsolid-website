@@ -22,6 +22,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser, AuthError } from "@/lib/auth/require-user";
+import { publicCardContentAccess } from "@/lib/cards/content-access";
 import { z } from "zod";
 
 export const runtime = "nodejs";
@@ -56,10 +57,10 @@ export async function GET(
 
   const card = await prisma.cardOrder.findUnique({
     where: { slug },
-    select: { id: true, status: true, feedbackEnabled: true },
+    select: { id: true, slug: true, status: true, visibility: true, cardData: true, feedbackEnabled: true },
   });
 
-  if (!card || card.status !== "PUBLISHED" || !card.feedbackEnabled) {
+  if (!card?.feedbackEnabled || publicCardContentAccess(card, { cookieHeader: req.headers.get("cookie") }) !== "allowed") {
     return NextResponse.json({ enabled: false, count: 0, averages: {} });
   }
 
@@ -105,10 +106,10 @@ export async function POST(
 
   const card = await prisma.cardOrder.findUnique({
     where: { slug },
-    select: { id: true, status: true, feedbackEnabled: true, userId: true },
+    select: { id: true, slug: true, status: true, visibility: true, cardData: true, feedbackEnabled: true, userId: true },
   });
 
-  if (!card || card.status !== "PUBLISHED") {
+  if (!card || publicCardContentAccess(card, { cookieHeader: req.headers.get("cookie") }) !== "allowed") {
     return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
   if (!card.feedbackEnabled) {

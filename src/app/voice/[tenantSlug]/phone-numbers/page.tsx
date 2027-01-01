@@ -6,6 +6,7 @@
  */
 
 import { prisma } from "@/lib/prisma";
+import { requireTenantPage } from "@/lib/voice/auth/tenant-page";
 import PageHeader from "@/components/voice/dashboard/PageHeader";
 import PhoneNumbersClient from "./PhoneNumbersClient";
 
@@ -22,6 +23,7 @@ export default async function PhoneNumbersPage({
   searchParams,
 }: PageProps) {
   const { tenantSlug } = await params;
+  await requireTenantPage(tenantSlug);
   const { token = "" } = await searchParams;
 
   const tenant = await prisma.voiceTenant.findUnique({

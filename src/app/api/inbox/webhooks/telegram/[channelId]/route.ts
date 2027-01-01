@@ -13,9 +13,9 @@
 // =============================================================================
 
 import { NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import {
   findChannelByExternalId,
+  findInboxChannel,
   ingestInbound,
   markChannelError,
 } from "@/lib/inbox/repository";
@@ -35,10 +35,8 @@ export async function POST(
 ) {
   const { channelId } = await context.params;
 
-  const channel = await prisma.inboxChannel.findUnique({
-    where: { id: channelId },
-  });
-  if (!channel || channel.type !== "telegram") {
+  const channel = await findInboxChannel(channelId, "telegram");
+  if (!channel) {
     return NextResponse.json({ error: "channel_not_found" }, { status: 404 });
   }
 

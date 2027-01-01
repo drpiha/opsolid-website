@@ -29,53 +29,44 @@ function project(row, select) {
       : project(value, rule.select)];
   }));
 }
-function harness({ order = null, rows = [], event = null } = {}) {
-  const calls = { album: 0, apple: 0, google: 0, qr: 0, assets: 0, mapped: [], queries: [] };
-  const matches = (row, where = {}) => (!where.status || row.status === where.status)
-    && (!where.visibility || row.visibility === where.visibility)
-    && (!where.id?.notIn || !where.id.notIn.includes(row.id));
+function harness({ order = null, event = null, owner = false } = {}) {
+  const calls = { album: 0, apple: 0, google: 0, qr: 0, assets: 0, mapped: [], stored: [], photos: [] };
   const prisma = {
     cardOrder: {
       findUnique: async (args) => project(order, args.select),
-      findMany: async (args) => {
-        calls.queries.push(args);
-        if (typeof args.where?.userId === 'string') return [project(card('self', { city: 'Berlin' }), args.select)];
-        return rows.filter((row) => matches(row, args.where)).map((row) => project(row, args.select));
-      },
     },
     cardAlbumPhoto: {
+      create: async ({ data }) => { calls.photos.push(data); return { id: 'photo-new', status: data.status }; },
       count: async () => { calls.album++; return 1; },
       findMany: async () => { calls.album++; return [{ id: 'photo-public', photoPath: '/synthetic/photo.png', caption: 'Public album', uploaderName: 'Demo', connectionId: null, connection: null, approvedAt: now }]; },
     },
     event: { findUnique: async (args) => project(event, args.select) },
-    savedCard: { findMany: async () => [] },
     $transaction: async (operations) => Promise.all(operations),
-    $queryRaw: async (parts, ...values) => {
-      calls.queries.push({ sql: parts.join('?'), values });
-      return rows.filter((row) => row.status === 'PUBLISHED' && row.visibility === 'public');
-    },
   };
   class AuthError extends Error {}
+  class EditTokenError extends Error { constructor(code) { super(code); this.code = code; this.status = 403; } }
+  const ownerOnly = async () => { if (!owner) throw new EditTokenError('missing_token'); return order; };
+  const limits = { maxBytes: 5 * 1024 * 1024, maxBytesHuman: '5 MB', maxVideoBytes: 100 * 1024 * 1024, maxVideoBytesHuman: '100 MB',
+    maxVideoDurationSec: 60, allowedVideo: new Set(['video/mp4']), allowedImage: new Set(['image/png']) };
   const allowed = {
     'next/server': { NextResponse },
     'node:crypto': require('node:crypto'),
     '@/lib/prisma': { prisma },
-    '@/generated/prisma': { Prisma: { sql: (parts, ...values) => ({ parts, values }) } },
-    '@/lib/validation': { OrderStatus: { PUBLISHED: 'PUBLISHED' }, CardDataSchema: { safeParse: (data) => ({ success: true, data }) }, AlbumUploadSchema: {} },
-    '@/lib/storage': { putAsset: async () => { throw new Error('Unexpected write'); }, STORAGE_LIMITS: {}, absoluteAssetUrl: (asset) => { calls.assets++; return `https://example.test${asset}`; } },
+    '@/lib/validation': { OrderStatus: { PUBLISHED: 'PUBLISHED' }, isEditable: (status) => status === 'PUBLISHED', CardDataSchema: { safeParse: (data) => ({ success: true, data }) }, AlbumUploadSchema: { safeParse: (data) => ({ success: true, data }) } },
+    '@/lib/storage': { putAsset: async ({ kind }) => { calls.stored.push(kind); return { url: `/api/uploads/cards/x/${kind}`, key: 'x' }; }, STORAGE_LIMITS: limits },
+    '@/lib/own-picture': { ownPictureUrl: (asset) => asset ?? null, loadOwnPicture: async (asset) => { if (asset) calls.assets++; return null; }, pictureDataUrl: () => null },
+    '@/config/retired-sample-cards.json': require('../../src/config/retired-sample-cards.json'),
     '@/lib/cardAssetUrl': { resolveAssetUrl: (value) => value },
-    '@/lib/auth/edit-token': { requireEditToken: async () => { throw new Error('Unexpected owner action'); }, EditTokenError: class extends Error {} },
-    '@/lib/email/templates/album-photo-pending': { renderAlbumPhotoPending: () => { throw new Error('Unexpected email'); } },
-    '@/lib/email/send': { sendCustomerEmail: async () => { throw new Error('Unexpected email'); } },
+    '@/lib/auth/edit-token': { requireEditToken: ownerOnly, requireCardEditAccess: ownerOnly, EditTokenError },
+    '@/lib/video-duration': { readVideoDurationSeconds: () => null },
     '@/lib/stripe': { getSiteUrl: () => 'https://example.test' },
     '@/lib/card-host': { publicCardUrlFor: (slug) => `https://example.test/c/${slug}` },
     '@/lib/qr/styled-server': { renderQr: async () => { calls.qr++; return { bytes: Buffer.from('synthetic-qr'), contentType: 'image/png' }; } },
     '@/lib/wallet/apple': { buildApplePass: async () => { calls.apple++; return Buffer.from('synthetic-pass'); } },
     '@/lib/wallet/google': { buildGoogleWalletJwt: async () => { calls.google++; return 'synthetic-wallet-jwt'; } },
     '@/lib/wallet/config': { WalletNotConfiguredError: class extends Error {} },
-    '@/lib/discover/tags': { normalizeTagSlug: (tag) => tag },
-    '@/lib/auth/rate-limit': { hitWindow: () => ({ ok: true }), clientIp: () => 'synthetic' },
-    '@/lib/auth/require-user': { AuthError },
+    '@/lib/auth/rate-limit': { hitWindow: () => ({ ok: true }), withinTotal: () => true, clientIp: () => 'synthetic' },
+    '@/lib/auth/require-user': { AuthError, getOptionalUser: async () => null },
     '@/lib/api/v1/bearer-only': { requireBearerUser: async () => ({ id: 'requester' }) },
     '@/lib/api/v1/errors': { errorJson: (code, message, status) => NextResponse.json({ error: { code, message } }, { status }) },
     '@/lib/api/v1/cors': { applyCors: (response) => response, corsPreflight: () => new Response(null, { status: 204 }) },
@@ -94,12 +85,12 @@ function harness({ order = null, rows = [], event = null } = {}) {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     }).outputText;
     const requireSafe = (id) => {
-      if (id === '@/lib/card-share-visibility') return load('src/lib/card-share-visibility.ts');
+      if (['@/lib/card-share-visibility', '@/lib/small-body', '@/lib/cards/retired-samples', '@/lib/cards/owner-upload', '@/lib/cards/drawn-once', '@/lib/qr/presets'].includes(id)) return load(`src/lib/${id.slice(6)}.ts`);
       if (id in allowed) return allowed[id];
       throw new Error(`Unstubbed dependency: ${id}`);
     };
     new vm.Script(compiled, { filename }).runInNewContext({ module, exports: module.exports, require: requireSafe,
-      Response, Request, Buffer, URL, Date, console, process: { env: {} } });
+      Response, Request, File, FormData, TextDecoder, Buffer, URL, Date, console, setTimeout, clearTimeout, process: { env: {} } });
     cache.set(relative, module.exports);
     return module.exports;
   }
@@ -152,33 +143,6 @@ test('QR protected rows cannot escape through saved-art or AI-art redirect fast 
 });
 
 const mixedRows = () => [card('public-demo'), ...protectedCards.filter(Boolean)];
-for (const query of ['', '?q=synthetic']) {
-  test(`discovery${query || ' normal'} removes password cards and keeps public results`, async () => {
-    const h = harness({ rows: mixedRows() });
-    const response = await h.load('src/app/api/discover/cards/route.ts').GET(new Request(`https://example.test/api/discover/cards${query}`));
-    assert.equal(response.status, 200);
-    const body = await response.json();
-    assert.deepEqual(body.items.map((row) => row.id), ['public-demo']);
-    assert.doesNotMatch(JSON.stringify(body), /private-marker|password-marker|draft-marker/);
-    const selection = h.calls.queries[0];
-    if (query) assert.match(selection.sql, /co\.visibility\s*=\s*'public'/);
-    else assert.equal(selection.where.visibility, 'public');
-  });
-}
-
-test('suggestions exclude private/password cards and do not retain newly protected cards in cache', async () => {
-  const rows = mixedRows();
-  const h = harness({ rows });
-  const route = h.load('src/app/api/v1/discover/suggestions/route.ts');
-  const request = () => new Request('https://example.test/api/v1/discover/suggestions');
-  const first = await route.GET(request());
-  assert.equal(first.status, 200);
-  assert.deepEqual((await first.json()).items.map((row) => row.id), ['public-demo']);
-  rows[0].cardData.password = 'enabled-after-first-read';
-  const second = await route.GET(request());
-  assert.equal(second.status, 200);
-  assert.deepEqual((await second.json()).items, []);
-});
 
 test('event roster maps only published non-private non-password card identities', async () => {
   const event = { id: 'event-1', slug: 'synthetic-event', name: 'Synthetic event', isActive: true,
@@ -190,3 +154,41 @@ test('event roster maps only published non-private non-password card identities'
   assert.deepEqual((await response.json()).attendees.map((row) => row.id), ['public-demo']);
   assert.deepEqual(h.calls.mapped, ['public-demo']);
 });
+
+// Two routes take files. Both belong to the owner of a card, and both decide before a byte of the file is read.
+const uploads = [
+  ['card files', 'src/app/api/uploads/route.ts', 'https://example.test/api/uploads?order=public-demo', { file: 'logo.png', kind: 'logo' }],
+  ['card photos', 'src/app/api/cards/[slug]/album/route.ts', 'https://example.test/api/cards/public-demo/album', { photo: 'photo.png' }],
+];
+function upload(url, fields, declared) {
+  const form = new FormData();
+  for (const [key, value] of Object.entries(fields)) form.append(key, value.endsWith('.png') ? new File([new Uint8Array(64)], value, { type: 'image/png' }) : value);
+  const filled = new Request(url, { method: 'POST', body: form });
+  let reads = 0;
+  const source = filled.body.getReader();
+  const body = new ReadableStream({ pull: async (c) => { reads++; const { done, value } = await source.read(); if (done) c.close(); else c.enqueue(value); } }, { highWaterMark: 0 });
+  const headers = { 'content-type': filled.headers.get('content-type'), ...(declared ? { 'content-length': String(declared) } : {}) };
+  return { request: new Request(url, { method: 'POST', body, headers, duplex: 'half' }), reads: () => reads };
+}
+for (const [name, entry, url, fields] of uploads) {
+  const send = async (options, declared) => {
+    const h = harness({ order: card('public-demo'), ...options });
+    const { request, reads } = upload(url, fields, declared);
+    const response = await h.load(entry).POST(request, { params: { slug: 'public-demo' } });
+    return { status: response.status, reads: reads(), stored: h.calls.stored, photos: h.calls.photos };
+  };
+  test(`${name}: a stranger is refused before the file is read, and nothing is stored`, async () => {
+    assert.deepEqual(await send({}, 1000), { status: 403, reads: 0, stored: [], photos: [] });
+  });
+  test(`${name}: the owner's file is stored once, and a card photo is shown at once`, async () => {
+    const done = await send({ owner: true }, 1000);
+    assert.ok(done.status === 200 || done.status === 201, String(done.status));
+    assert.equal(done.stored.length, 1);
+    assert.deepEqual(done.photos.map((p) => [p.uploaderType, p.status]), name === 'card photos' ? [['owner', 'APPROVED']] : []);
+  });
+  test(`${name}: a file that is too large, or whose size is not stated, is refused unread`, async () => {
+    for (const declared of [200 * 1024 * 1024, 0]) {
+      assert.deepEqual(await send({ owner: true }, declared), { status: 413, reads: 0, stored: [], photos: [] }, String(declared));
+    }
+  });
+}

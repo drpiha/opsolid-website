@@ -14,11 +14,11 @@ const APP = path.join(ROOT, "src/app");
 const read = (p: string) => fs.readFileSync(p, "utf8");
 const IMPORT = /import\s+["']@\/app\/globals\.css["']/;
 
-// src/lib/v4.ts APP_FIRST_SEGMENTS; login, signup and magic-link live in the (auth) group.
+// src/lib/v4.ts APP_FIRST_SEGMENTS; login and magic-link live in the (auth) group.
 const v4 = read(path.join(ROOT, "src/lib/v4.ts"));
 const appSet = v4.match(/APP_FIRST_SEGMENTS = new Set\(\[([\s\S]*?)\]\)/)?.[1] ?? "";
 const APP_SEGMENTS = [...appSet.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
-const AUTH = new Set(["login", "signup", "magic-link"]);
+const AUTH = new Set(["login", "magic-link"]);
 
 test("the root layout loads the marketing sheet, not the app sheet", () => {
   const root = read(path.join(APP, "layout.tsx"));
@@ -34,7 +34,7 @@ test("both Tailwind sheets name their config, so neither borrows the other's con
 });
 
 test("every app folder under [locale] has a layout that imports globals.css", () => {
-  assert.ok(APP_SEGMENTS.length >= 10, "APP_FIRST_SEGMENTS not found");
+  assert.ok(APP_SEGMENTS.length >= 6, "APP_FIRST_SEGMENTS not found");
   for (const seg of APP_SEGMENTS) {
     const dir = AUTH.has(seg) ? "(auth)" : seg;
     const layout = path.join(APP, "[locale]", dir, "layout.tsx");

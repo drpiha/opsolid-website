@@ -14,6 +14,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser, AuthError } from "@/lib/auth/require-user";
+import { canPublishCardPreview } from "@/lib/card-share-visibility";
+import { isRetiredSample } from "@/lib/cards/retired-samples";
 
 export const runtime = "nodejs";
 
@@ -50,6 +52,8 @@ export async function GET(req: NextRequest) {
         select: {
           id: true,
           slug: true,
+          status: true,
+          visibility: true,
           contactName: true,
           photoPath: true,
           industry: true,
@@ -61,8 +65,10 @@ export async function GET(req: NextRequest) {
     },
   });
 
-  const items = rows.map((r) => {
-    const data = (r.cardOrder.cardData ?? {}) as Record<string, unknown>;
+  const items = rows.filter((r) => !isRetiredSample(r.cardOrder.slug)).map((r) => {
+    // The user's own notes stay; a card that nobody can open any more is named by its short name only.
+    const open = canPublishCardPreview(r.cardOrder);
+    const data = (open && r.cardOrder.cardData ? r.cardOrder.cardData : {}) as Record<string, unknown>;
     return {
       id: r.id,
       notes: r.notes,
@@ -75,13 +81,13 @@ export async function GET(req: NextRequest) {
       card: {
         id: r.cardOrder.id,
         slug: r.cardOrder.slug,
-        name: r.cardOrder.contactName,
+        name: open ? r.cardOrder.contactName : r.cardOrder.slug ?? "",
         title: (data.title as string) ?? null,
         company: (data.company as string) ?? null,
-        photoPath: r.cardOrder.photoPath,
-        industry: r.cardOrder.industry,
-        city: r.cardOrder.city,
-        country: r.cardOrder.country,
+        photoPath: open ? r.cardOrder.photoPath : null,
+        industry: open ? r.cardOrder.industry : null,
+        city: open && !data.hideLocation ? r.cardOrder.city : null,
+        country: open && !data.hideLocation ? r.cardOrder.country : null,
       },
     };
   });

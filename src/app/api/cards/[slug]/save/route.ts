@@ -8,13 +8,14 @@
 // Security:
 //   - Requires authentication (AuthError → 401 if not logged in).
 //   - A user cannot save their own card (400 cannot_save_own_card).
-//   - Private cards are invisible to non-owners (404, same as not-found).
+//   - Private cards, and locked ones before they are unlocked, answer like a card that does not exist (404).
 //   - SavedCard rows are owner-private: the card owner cannot see who saved them.
 // =============================================================================
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireUser, AuthError } from "@/lib/auth/require-user";
+import { publicCardContentAccess } from "@/lib/cards/content-access";
 
 export const runtime = "nodejs";
 
@@ -35,17 +36,14 @@ export async function POST(
 
   const card = await prisma.cardOrder.findUnique({
     where: { slug },
-    select: { id: true, status: true, visibility: true, userId: true },
+    select: { id: true, slug: true, status: true, visibility: true, cardData: true, userId: true },
   });
 
-  if (!card || card.status !== "PUBLISHED") {
-    return NextResponse.json({ error: "not_found" }, { status: 404 });
-  }
-  if (card.visibility === "private" && card.userId !== user.id) {
-    return NextResponse.json({ error: "not_found" }, { status: 404 });
-  }
-  if (card.userId === user.id) {
+  if (card?.status === "PUBLISHED" && card.userId === user.id) {
     return NextResponse.json({ error: "cannot_save_own_card" }, { status: 400 });
+  }
+  if (!card || publicCardContentAccess(card, { cookieHeader: req.headers.get("cookie") }) !== "allowed") {
+    return NextResponse.json({ error: "not_found" }, { status: 404 });
   }
 
   const saved = await prisma.savedCard.upsert({
@@ -77,7 +75,7 @@ export async function DELETE(
     where: { slug },
     select: { id: true },
   });
-  if (!card) return NextResponse.json({ error: "not_found" }, { status: 404 });
+  if (!card) return NextResponse.json({ saved: false });
 
   await prisma.savedCard.deleteMany({
     where: { userId: user.id, cardOrderId: card.id },

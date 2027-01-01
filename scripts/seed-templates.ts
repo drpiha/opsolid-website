@@ -3,8 +3,8 @@
 // seed-templates.ts — Sync the full 96-template catalog from
 // `src/config/card-templates.ts` into the `card_templates` table.
 //
-// Why: prod DB only had ids 1..20 seeded; seed-public-cards.ts and the mobile
-// template picker reference ids up to 96. Without this, FK constraints fail
+// Why: prod DB only had ids 1..20 seeded; the mobile template picker references
+// ids up to 96. Without this, FK constraints fail
 // (P2003) and the picker thumbnails point at orphan ids.
 //
 // Idempotent: upserts on `id`. Re-running updates existing rows in place.

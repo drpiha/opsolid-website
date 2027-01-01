@@ -27,8 +27,6 @@ export async function GET(
       cardData: order.cardData,
       city: order.city,
       country: order.country,
-      openToNetworking: order.openToNetworking,
-      acceptingClients: order.acceptingClients,
     };
 
     const suggestions = await getCoachSuggestions(cardForScore);

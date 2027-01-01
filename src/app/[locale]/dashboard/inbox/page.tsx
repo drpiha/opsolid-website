@@ -6,6 +6,7 @@
 // =============================================================================
 
 import type { Metadata } from "next";
+import { requireAdminPage } from "@/lib/auth/admin-page";
 import { InboxClient } from "./InboxClient";
 
 export const runtime = "nodejs";
@@ -16,6 +17,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default function InboxPage() {
+export default async function InboxPage({ params }: { params: { locale: string } }) {
+  await requireAdminPage(params.locale);
   return <InboxClient />;
 }

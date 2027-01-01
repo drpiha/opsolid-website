@@ -8,6 +8,7 @@
 import { ChevronLeft, ChevronRight, CreditCard, Receipt, Timer } from "lucide-react";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
+import { requireTenantPage } from "@/lib/voice/auth/tenant-page";
 import PageHeader from "@/components/voice/dashboard/PageHeader";
 import VoiceStatCard from "@/components/voice/dashboard/VoiceStatCard";
 import {
@@ -42,6 +43,7 @@ function formatMonthLabel(month: string): string {
 
 export default async function BillingPage({ params, searchParams }: PageProps) {
   const { tenantSlug } = await params;
+  await requireTenantPage(tenantSlug);
   const sp = await searchParams;
   const token = sp.token ?? "";
   const month = sp.month ?? currentMonth();

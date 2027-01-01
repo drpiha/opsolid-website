@@ -13,7 +13,7 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { canPublishCardPreview } from "@/lib/card-share-visibility";
+import { mayBeIndexed } from "@/lib/card-share-visibility";
 import { errorJson } from "@/lib/api/v1/errors";
 import { applyCors, corsPreflight } from "@/lib/api/v1/cors";
 import { rateLimit } from "@/lib/api/v1/rate-limit";
@@ -86,7 +86,7 @@ export async function GET(
     .map((a) => a.card)
     .filter(
       (c) =>
-        canPublishCardPreview(c) &&
+        mayBeIndexed(c) &&
         c.slug,
     )
     .map(toPublicApiCard);

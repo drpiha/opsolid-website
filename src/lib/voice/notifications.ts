@@ -9,6 +9,7 @@ import type {
   VoiceTenant,
 } from "@/generated/prisma";
 import { sendCustomerEmail } from "@/lib/email/send";
+import { postPublic } from "@/lib/post-public";
 
 const WEBHOOK_TIMEOUT_MS = 5_000;
 
@@ -314,22 +315,8 @@ async function sendCallWebhook(
     headers["X-Voice-Signature"] = `sha256=${signature}`;
   }
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), WEBHOOK_TIMEOUT_MS);
-  try {
-    const res = await fetch(url, {
-      method: "POST",
-      headers,
-      body,
-      signal: controller.signal,
-      cache: "no-store",
-    });
-    if (!res.ok) {
-      throw new Error(`Webhook ${url} returned ${res.status}`);
-    }
-  } finally {
-    clearTimeout(timeout);
-  }
+  const status = await postPublic(url, headers, body, WEBHOOK_TIMEOUT_MS);
+  if (status < 200 || status > 299) throw new Error(`Webhook ${url} returned ${status}`);
 }
 
 // ---------------------------------------------------------------------------

@@ -73,12 +73,6 @@ function serialize(l: {
   };
 }
 
-function clientKey(req: NextRequest, orderId: string): string {
-  const ip =
-    req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
-  return `card-links:${orderId}:${ip}`;
-}
-
 export async function GET(
   req: NextRequest,
   { params }: { params: { orderId: string } },
@@ -112,7 +106,7 @@ export async function POST(
   try {
     const order = await requireEditToken(req, params.orderId);
 
-    const limit = hitWindow(clientKey(req, order.id), 30, 60 * 60 * 1000);
+    const limit = hitWindow(`card-links:${order.id}`, 30, 60 * 60 * 1000);
     if (!limit.ok) {
       return NextResponse.json(
         { error: "rate_limited" },

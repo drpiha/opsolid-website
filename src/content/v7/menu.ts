@@ -78,7 +78,9 @@ const post = (n: 0 | 1, l: L3): Target => ({
   to: "blog",
   sub: `/${postSlugIn(n === 0 ? "what-does-ai-training-cost" : "is-ai-training-mandatory-ai-act-article-4", l)}`,
 });
-const app = (l: L3, n: string, alt: string): Img => ({ src: `/img/v7/opso/app/${l}-${n}.webp`, w: 328, h: 710, alt });
+const app = (l: L3, n: string, alt: string): Img => ({ src: `/img/v7/opso/app/${l}-${n}.webp`, w: 328, h: 710, alt, ground: n === "share" ? "#17130f" : "#f5f4ef" });
+/** The black card alone, cut out of the home screen of the app. */
+const appCard = (l: L3, alt: string): Img => ({ src: `/img/v7/opso/app/${l}-karte.webp`, w: 336, h: 209, alt });
 const NFC_THUMB = "/img/v7/werkstatt/render/render-hero-thumb.webp";
 const MAIL = "info@opsolid.de";
 
@@ -98,7 +100,7 @@ type Copy = {
   };
   p: {
     label: string; h1: string; opsoD: string; opsoChip: string; appCap: string; nfc: string; nfcD: string; nfcChip: string;
-    renderCap: string; h2: string; kutD: string; kutChip: string; contactsAlt: string; shareAlt: string; editorAlt: string;
+    renderCap: string; h2: string; kutD: string; kutChip: string; cardAlt: string; shareAlt: string; editorAlt: string;
     etikett: string; title: string; p: string; all: string; note: string; summary: string;
   };
   u: {
@@ -184,7 +186,7 @@ const COPY: Record<L3, Copy> = {
       h2: "In Entwicklung",
       kutD: "Posteingang mit KI-Antwortvorschlägen. Noch nicht erhältlich.",
       kutChip: "in Entwicklung",
-      contactsAlt: "",
+      cardAlt: "",
       shareAlt: "OpSo App: Teilen-Bildschirm mit QR-Code (Demodaten)",
       editorAlt: "OpSo App: Karteneditor (Demodaten)",
       etikett: "App-Screens · unbearbeitet, Demodaten",
@@ -301,7 +303,7 @@ const COPY: Record<L3, Copy> = {
       h2: "In development",
       kutD: "Inbox with AI reply suggestions. Not yet available.",
       kutChip: "in development",
-      contactsAlt: "",
+      cardAlt: "",
       shareAlt: "OpSo app: share screen with QR code (demo data)",
       editorAlt: "OpSo app: card editor (demo data)",
       etikett: "App screens · unedited, demo data",
@@ -418,7 +420,7 @@ const COPY: Record<L3, Copy> = {
       h2: "Geliştiriliyor",
       kutD: "YZ yanıt önerileri sunan gelen kutusu. Henüz satışta değil.",
       kutChip: "geliştiriliyor",
-      contactsAlt: "",
+      cardAlt: "",
       shareAlt: "OpSo uygulaması: karekodlu paylaşma ekranı (demo veri)",
       editorAlt: "OpSo uygulaması: kart düzenleyici (demo veri)",
       etikett: "Uygulama ekranları · düzenlenmemiş, demo veri",
@@ -582,7 +584,7 @@ function build(l: L3): MenuGroup[] {
               label: "OpSo",
               desc: c.p.opsoD,
               chip: { kind: "live", text: c.p.opsoChip },
-              thumb: { img: app(l, "06-contacts", c.p.contactsAlt), cap: c.p.appCap, kind: "app" },
+              thumb: { img: appCard(l, c.p.cardAlt), cap: c.p.appCap, kind: "app" },
               to: { to: "opso" },
             },
             {
@@ -601,7 +603,7 @@ function build(l: L3): MenuGroup[] {
         },
       ],
       feature: {
-        art: { kind: "phones", phones: [app(l, "02-share", c.p.shareAlt), app(l, "07-editor", c.p.editorAlt)] },
+        art: { kind: "phones", phones: [app(l, "share", c.p.shareAlt), app(l, "design", c.p.editorAlt)] },
         etikett: c.p.etikett,
         title: c.p.title,
         p: c.p.p,

@@ -74,15 +74,15 @@ export const RETIRED_REDIRECTS: Record<string, string> = {
   "/products/lead-qualifier-agent": "/ki-beratung/ki-assistenten",
   "/products/custom-automation": "/ki-beratung/prozessautomatisierung",
 
-  // v3: legacy web-card entry points → OpSo. Exact only: /card/edit/*,
-  // /card/manage/*, /products/digital-card/thanks etc. must keep working.
+  // The retired web-card product → OpSo. Its pages no longer exist, so sub-paths redirect too. Cards that exist
+  // stay: /c/<name>, /card/edit/*, /card/manage/* and the dashboard are not listed here.
   "/card/new": "/opso",
   "/signup": "/opso",
-  "/products/digital-card": "/opso",
-  // Orphaned demo surfaces of the retired web-card flow (2026-10): the template
-  // gallery (its CTAs pointed at /card/new) and the live-preview demo.
-  "/products/digital-card/gallery": "/opso",
+  "/onboarding": "/opso",
+  "/discover": "/opso",
+  "/c/preview": "/opso",
   "/card-preview": "/opso",
+  "/products/digital-card": "/opso",
 
   // Pricing removed from IA (2026-05-18 redesign Round 0 — we don't
   // advertise prices on the marketing site). Inbound links 301 to contact.
@@ -90,19 +90,10 @@ export const RETIRED_REDIRECTS: Record<string, string> = {
 };
 
 /**
- * Keys in RETIRED_REDIRECTS that should only match exactly, not as a
- * path prefix: their sub-routes are live (`/products/digital-card/thanks`,
- * `/card/new/...`) or have their own targets (`/products/kutasia`).
+ * Keys in RETIRED_REDIRECTS that should only match exactly, not as a path prefix, because their sub-routes have
+ * targets of their own (`/products/kutasia`).
  */
-export const EXACT_ONLY = new Set<string>([
-  "/products",
-  "/products/kutasia",
-  "/card/new",
-  "/signup",
-  "/products/digital-card",
-  "/products/digital-card/gallery",
-  "/card-preview",
-]);
+export const EXACT_ONLY = new Set<string>(["/products", "/products/kutasia"]);
 
 /**
  * If the given locale-stripped pathname is a retired route, returns the

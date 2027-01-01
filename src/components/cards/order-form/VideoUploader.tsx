@@ -21,6 +21,7 @@ const ACCEPT = ["video/mp4", "video/webm", "video/quicktime"];
 interface Props {
   videoPath: string | undefined;
   onChange: (path: string | undefined) => void;
+  uploadUrl: string;
   L: (k: string, fallback: string) => string;
 }
 
@@ -47,7 +48,7 @@ function probeDuration(file: File): Promise<number> {
   });
 }
 
-export function VideoUploader({ videoPath, onChange, L }: Props) {
+export function VideoUploader({ videoPath, onChange, uploadUrl, L }: Props) {
   const fileRef = React.useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -85,7 +86,7 @@ export function VideoUploader({ videoPath, onChange, L }: Props) {
       const form = new FormData();
       form.append("file", file);
       form.append("kind", "video");
-      const res = await fetch("/api/uploads", { method: "POST", body: form });
+      const res = await fetch(uploadUrl, { method: "POST", body: form });
       if (!res.ok) {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         setError(body.error ?? L("videoUploadFailed", "Video yüklenemedi."));

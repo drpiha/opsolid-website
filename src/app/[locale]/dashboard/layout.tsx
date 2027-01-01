@@ -46,7 +46,7 @@ export default async function DashboardLayout({ children, params }: Props) {
 
   return (
     <div className="min-h-screen bg-bg-0">
-      <DashboardChrome userEmail={user.email} locale={locale} />
+      <DashboardChrome userEmail={user.email} locale={locale} isAdmin={user.role === "ADMIN"} />
       <main className="mx-auto w-full max-w-[1180px] px-4 py-8 sm:px-6 lg:px-10 lg:py-10">
         {children}
       </main>
